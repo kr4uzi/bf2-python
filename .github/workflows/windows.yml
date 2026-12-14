@@ -17,20 +17,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {version: '2.3.4', config: Release, args: '-version:2.3.4'}
-          - {version: '2.3.4', config: Debug, args: '-version:2.3.4 -cfg:debug'}
-          - {version: '2.7.18', config: Release, args: ''}
-          - {version: '2.7.18', config: Debug, args: '-cfg:debug'}
+        version: ['2.3.4', '2.7.18']
+        config: [Release, Debug]
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
       - name: Build and test the embedded runtime
-        shell: cmd
-        run: |
-          call build.bat ${{ matrix.args }} --test || exit /b 1
+        run: python build.py --version ${{ matrix.version }} --config ${{ matrix.config }} --test
 
       - uses: actions/upload-artifact@v7
         with:

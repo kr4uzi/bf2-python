@@ -4,21 +4,23 @@ Drop-in Python runtimes for Battlefield 2 on Win32. The original project started
 
 ## Build
 
-Install Visual Studio 2022 with the x86 C++ build tools and Windows SDK, plus Git. Use a Windows command prompt with `git`, `curl.exe` and `tar.exe` on PATH. Only the optional `--test` step requires Python 3. The script finds Visual Studio, downloads the pinned sources and applies the patches.
+For prebuilt DLLs, open a successful [Windows workflow run](https://github.com/kr4uzi/bf2-python/actions/workflows/windows.yml) and download the artifact for your version and configuration.
+
+To build locally on Windows, install Python 3 (CI uses 3.12), Git and Visual Studio 2022 with the x86 C++ build tools and Windows SDK. Run the commands below in a regular terminal with `python`, `git`, `curl.exe` and `tar.exe` on PATH. `build.py` sets up the x86 compiler environment, downloads the pinned sources and applies the patches. It uses only the Python standard library.
 
 | Command | Runtime DLL |
 | --- | --- |
-| `build.bat -version:2.3.4 -cfg:release` | `out\2.3.4\Release\dice_py.dll` |
-| `build.bat -version:2.3.4 -cfg:debug` | `out\2.3.4\Debug\dice_py_d.dll` |
-| `build.bat -version:2.7.18 -cfg:release` | `out\2.7.18\Release\dice_py.dll` |
-| `build.bat -version:2.7.18 -cfg:debug` | `out\2.7.18\Debug\dice_py_d.dll` |
+| `python build.py --version 2.3.4 --config Release` | `out\2.3.4\Release\dice_py.dll` |
+| `python build.py --version 2.3.4 --config Debug` | `out\2.3.4\Debug\dice_py_d.dll` |
+| `python build.py --version 2.7.18 --config Release` | `out\2.7.18\Release\dice_py.dll` |
+| `python build.py --version 2.7.18 --config Debug` | `out\2.7.18\Debug\dice_py_d.dll` |
 
 Each directory contains the matching import library and `pylib-2.3.4.zip`. BF2 uses that archive name for **both** versions. Back up your originals and keep the DLL and ZIP from the same build together. Use Release with the retail server. Debug enables CPython reference tracing and requires a host and extensions built for the debug object layout.
 
-- `build.bat all` builds all four combinations. Append `--test` to any build command to verify the DLLs.
-- `-version:` accepts `2.3.4` or `2.7.18`. You can also use positional arguments, for example `build.bat 2.3.4 Debug`.
-- `build.bat` defaults to 2.7.18 Release. The older `build.bat -cfg:debug` selects 2.7.18 Debug. Both commands also copy the DLL, import library and ZIP to the repository root.
-- The normal build refreshes generated sources in `build\`. Use `-skip-patch` to reuse an already patched tree, preferring `python-<version>\` in the repository root over the generated copy.
+- `python build.py all --test` builds and verifies all four combinations. Append `--test` to an individual build to verify just that target.
+- `python build.py` defaults to 2.7.18 Release. Use `python build.py --config Debug` for 2.7.18 Debug. Omitting the version on a single build also copies the DLL, import library and ZIP to the repository root.
+- Short forms such as `python build.py 2.3.4 Debug` and `python build.py -version:2.3.4 -cfg:debug` work too.
+- A normal build refreshes generated sources in `build\`. Use `--skip-patch` to reuse an already patched tree, preferring `python-<version>\` in the repository root over the generated copy.
 
 ## Compatibility and tests
 
