@@ -1,0 +1,36 @@
+name: BF2 Python for Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Win32 / ${{ matrix.version }} / ${{ matrix.config }}
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['2.3.4', '2.7.18']
+        config: [Release, Debug]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build and test the embedded runtime
+        shell: cmd
+        run: |
+          call build.bat ${{ matrix.version }} ${{ matrix.config }} --test || exit /b 1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bf2-python-win32-${{ matrix.version }}-${{ matrix.config }}
+          path: out/${{ matrix.version }}/${{ matrix.config }}/*
+          if-no-files-found: error

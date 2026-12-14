@@ -1,0 +1,44 @@
+/* Link the generated import library as a real Win32 embedding application. */
+#include <Python.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    static PyMethodDef methods[] = {{NULL, NULL, 0, NULL}};
+    int failed;
+
+    printf("Loaded %s\n", Py_GetVersion());
+    if (strncmp(Py_GetVersion(), PY_VERSION " ", strlen(PY_VERSION) + 1))
+        return 1;
+    Py_NoSiteFlag = 1;
+    Py_Initialize();
+    PySys_SetPath("pylib-2.3.4.zip");
+    if (!Py_InitModule("host", methods)) {
+        PyErr_Print();
+        return 1;
+    }
+    failed = PyRun_SimpleString(
+        "import sys, host, _socket, zipimport, zlib, math, datetime, re\n"
+        "assert re.__file__.startswith('pylib-2.3.4.zip')\n"
+        "assert zlib.decompress(zlib.compress('BF2')) == 'BF2'\n"
+        "assert '_socket' in sys.builtin_module_names\n"
+#if PY_MINOR_VERSION == 3
+        "names = ('signal errno _sre _codecs zipimport _symtable xxsubtype marshal imp '\n"
+        "         '__main__ __builtin__ sys exceptions gc zlib array cPickle cStringIO '\n"
+        "         'itertools md5 operator sha strop struct time _weakref _socket math '\n"
+        "         'datetime _random').split()\n"
+        "names.sort()\n"
+        "assert sys.builtin_module_names == tuple(names), sys.builtin_module_names\n"
+#else
+        "import thread, threading, json\n"
+#endif
+#ifdef Py_TRACE_REFS
+        "assert hasattr(sys, 'gettotalrefcount')\n"
+#else
+        "assert not hasattr(sys, 'gettotalrefcount')\n"
+#endif
+    );
+    Py_Finalize();
+    return failed != 0;
+}

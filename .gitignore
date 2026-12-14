@@ -5,3 +5,7 @@
 python-*/
 /dice_py*.*
 /pylib-*.zip
+
+/build/
+/out/
+__pycache__/
