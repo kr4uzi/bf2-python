@@ -16,3 +16,13 @@
 -/* These overrides not needed for Win32 */
 +#if defined(__BORLANDC__) || _MSC_VER >= 1900
  #define timezone _timezone
+--- a/Include/pythonrun.h
++++ b/Include/pythonrun.h
+@@ -135,4 +135,4 @@
+-#ifdef USE_STACKCHECK
+-/* Check that we aren't overflowing our stack */
+-PyAPI_FUNC(int) PyOS_CheckStack(void);
++#if defined(USE_STACKCHECK) && defined(Py_BUILD_CORE)
++/* Keep the stack check internal, as in the BF2 Win32 export table. */
++int PyOS_CheckStack(void);
+ #endif

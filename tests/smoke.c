@@ -7,18 +7,7 @@ int main(void)
 {
     static PyMethodDef methods[] = {{NULL, NULL, 0, NULL}};
     int failed;
-
-    printf("Loaded %s\n", Py_GetVersion());
-    if (strncmp(Py_GetVersion(), PY_VERSION " ", strlen(PY_VERSION) + 1))
-        return 1;
-    Py_NoSiteFlag = 1;
-    Py_Initialize();
-    PySys_SetPath("pylib-2.3.4.zip");
-    if (!Py_InitModule("host", methods)) {
-        PyErr_Print();
-        return 1;
-    }
-    failed = PyRun_SimpleString(
+    static const char test[] =
         "import sys, host, _socket, zipimport, zlib, math, datetime, re\n"
         "assert re.__file__.startswith('pylib-2.3.4.zip')\n"
         "assert zlib.decompress(zlib.compress('BF2')) == 'BF2'\n"
@@ -38,7 +27,19 @@ int main(void)
 #else
         "assert not hasattr(sys, 'gettotalrefcount')\n"
 #endif
-    );
+        ;
+
+    printf("Loaded %s\n", Py_GetVersion());
+    if (strncmp(Py_GetVersion(), PY_VERSION " ", strlen(PY_VERSION) + 1))
+        return 1;
+    Py_NoSiteFlag = 1;
+    Py_Initialize();
+    PySys_SetPath("pylib-2.3.4.zip");
+    if (!Py_InitModule("host", methods)) {
+        PyErr_Print();
+        return 1;
+    }
+    failed = PyRun_SimpleString(test);
     Py_Finalize();
     return failed != 0;
 }
