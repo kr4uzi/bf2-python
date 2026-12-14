@@ -17,8 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['2.3.4', '2.7.18']
-        config: [Release, Debug]
+        include:
+          - {version: '2.3.4', config: Release, args: '-version:2.3.4'}
+          - {version: '2.3.4', config: Debug, args: '-version:2.3.4 -cfg:debug'}
+          - {version: '2.7.18', config: Release, args: ''}
+          - {version: '2.7.18', config: Debug, args: '-cfg:debug'}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -27,7 +30,7 @@ jobs:
       - name: Build and test the embedded runtime
         shell: cmd
         run: |
-          call build.bat ${{ matrix.version }} ${{ matrix.config }} --test || exit /b 1
+          call build.bat ${{ matrix.args }} --test || exit /b 1
 
       - uses: actions/upload-artifact@v7
         with:

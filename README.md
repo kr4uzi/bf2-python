@@ -4,18 +4,19 @@ Drop-in Python runtimes for Battlefield 2 on Win32. The original project started
 
 ## Build
 
-Install Visual Studio 2022 with the x86 C++ build tools and Windows SDK, Git and Python 3. Use a Windows command prompt with `python`, `curl.exe` and `tar.exe` on PATH. The script finds Visual Studio, downloads the pinned sources and applies the patches.
+Install Visual Studio 2022 with the x86 C++ build tools and Windows SDK, plus Git. Use a Windows command prompt with `git`, `curl.exe` and `tar.exe` on PATH. Only the optional `--test` step requires Python 3. The script finds Visual Studio, downloads the pinned sources and applies the patches.
 
 | Command | Runtime DLL |
 | --- | --- |
-| `build.bat 2.3.4 Release` | `out\2.3.4\Release\dice_py.dll` |
-| `build.bat 2.3.4 Debug` | `out\2.3.4\Debug\dice_py_d.dll` |
-| `build.bat 2.7.18 Release` | `out\2.7.18\Release\dice_py.dll` |
-| `build.bat 2.7.18 Debug` | `out\2.7.18\Debug\dice_py_d.dll` |
+| `build.bat -version:2.3.4 -cfg:release` | `out\2.3.4\Release\dice_py.dll` |
+| `build.bat -version:2.3.4 -cfg:debug` | `out\2.3.4\Debug\dice_py_d.dll` |
+| `build.bat -version:2.7.18 -cfg:release` | `out\2.7.18\Release\dice_py.dll` |
+| `build.bat -version:2.7.18 -cfg:debug` | `out\2.7.18\Debug\dice_py_d.dll` |
 
 Each directory contains the matching import library and `pylib-2.3.4.zip`. BF2 uses that archive name for **both** versions. Back up your originals and keep the DLL and ZIP from the same build together. Use Release with the retail server. Debug enables CPython reference tracing and requires a host and extensions built for the debug object layout.
 
-- `build.bat all --test` builds and tests all four combinations. Append `--test` to any individual build to test just that target.
+- `build.bat all` builds all four combinations. Append `--test` to any build command to verify the DLLs.
+- `-version:` accepts `2.3.4` or `2.7.18`. You can also use positional arguments, for example `build.bat 2.3.4 Debug`.
 - `build.bat` defaults to 2.7.18 Release. The older `build.bat -cfg:debug` selects 2.7.18 Debug. Both commands also copy the DLL, import library and ZIP to the repository root.
 - The normal build refreshes generated sources in `build\`. Use `-skip-patch` to reuse an already patched tree, preferring `python-<version>\` in the repository root over the generated copy.
 
