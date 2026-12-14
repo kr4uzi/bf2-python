@@ -40,6 +40,8 @@ def unpack(repo, revision, destination, paths=()):
 def prepare(version, skip_patch):
     if skip_patch:
         source = ROOT / ("python-" + version)
+        if not source.exists():
+            source = BUILD / ("python-" + version)
         if not (source / "Include" / "Python.h").is_file():
             raise SystemExit("-skip-patch requires a prepared tree at " + str(source))
         return source
@@ -112,6 +114,16 @@ def build(source, version, config):
 
     out = ROOT / "out" / version / config
     out.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source / "LICENSE", out / "LICENSE-Python.txt")
+    if version == "2.3.4":
+        shutil.copy2(BUILD / "zlib/LICENSE", out / "LICENSE-zlib.txt")
+    else:
+        # PCbuild shares win32/ between configurations. BF2 searches python/.
+        extensions = out / "python"
+        extensions.mkdir(exist_ok=True)
+        for pyd in binaries.glob("*.pyd"):
+            if pyd.stem.endswith("_d") == (config == "Debug"):
+                shutil.copy2(pyd, extensions)
     for ext in (".dll", ".lib", ".pdb"):
         if ext != ".pdb" or (binaries / (name + ext)).exists():
             shutil.copy2(binaries / (name + ext), out)
@@ -128,9 +140,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("version", nargs="?", choices=[*REVISIONS, "all"])
     parser.add_argument("config", nargs="?", choices=["Release", "Debug"])
-    parser.add_argument("-skip-patch", action="store_true")
+    parser.add_argument("-cfg:debug", dest="debug", action="store_true",
+                        help="legacy shorthand for a Debug build")
+    parser.add_argument("-skip-patch", action="store_true",
+                        help="reuse an already prepared source tree")
     parser.add_argument("--test", action="store_true", help="verify exports and run an embedding test")
     args = parser.parse_args()
+    if args.debug:
+        if args.config == "Release":
+            parser.error("-cfg:debug conflicts with Release")
+        args.config = "Debug"
     if args.version == "all" and args.config:
         parser.error("all already includes Release and Debug")
 
@@ -146,9 +165,10 @@ def main():
             if args.test:
                 run(sys.executable, ROOT / "tests/verify.py", source, version, config)
             if args.version is None:
-                # Preserve the original no-argument build.bat output.
-                for path in ("dice_py.dll", "pylib-2.3.4.zip"):
-                    shutil.copy2(out / path, ROOT)
+                # Preserve the original root outputs for the legacy commands.
+                for path in out.iterdir():
+                    if path.suffix in (".dll", ".lib", ".zip"):
+                        shutil.copy2(path, ROOT)
 
 
 if __name__ == "__main__":

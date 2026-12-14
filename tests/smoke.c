@@ -8,7 +8,7 @@ int main(void)
     static PyMethodDef methods[] = {{NULL, NULL, 0, NULL}};
     int failed;
     static const char test[] =
-        "import sys, host, _socket, zipimport, zlib, math, datetime, re\n"
+        "import sys, host, _socket, socket, zipimport, zlib, math, datetime, re\n"
         "assert re.__file__.startswith('pylib-2.3.4.zip')\n"
         "assert zlib.decompress(zlib.compress('BF2')) == 'BF2'\n"
         "assert '_socket' in sys.builtin_module_names\n"
@@ -20,7 +20,7 @@ int main(void)
         "names.sort()\n"
         "assert sys.builtin_module_names == tuple(names), sys.builtin_module_names\n"
 #else
-        "import thread, threading, json\n"
+        "import thread, threading, json, select, unicodedata\n"
 #endif
 #ifdef Py_TRACE_REFS
         "assert hasattr(sys, 'gettotalrefcount')\n"
@@ -34,7 +34,7 @@ int main(void)
         return 1;
     Py_NoSiteFlag = 1;
     Py_Initialize();
-    PySys_SetPath("pylib-2.3.4.zip");
+    PySys_SetPath("pylib-2.3.4.zip;python");
     if (!Py_InitModule("host", methods)) {
         PyErr_Print();
         return 1;

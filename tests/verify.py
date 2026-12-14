@@ -37,6 +37,11 @@ def verify(source, out, version, config):
         # Keep the host beside its DLL and run with the packaged library on sys.path.
         shutil.copy2(out / (name + ".dll"), tmp)
         shutil.copy2(out / "pylib-2.3.4.zip", tmp)
+        if version == "2.7.18":
+            extensions = out / "python"
+            if any(p.stem.endswith("_d") != debug for p in extensions.glob("*.pyd")):
+                raise SystemExit("Mixed Debug and Release extensions")
+            shutil.copytree(extensions, Path(tmp) / "python")
         subprocess.run(["cl", "/nologo", "/MTd" if debug else "/MT",
                         "/I" + str(source / "Include"), "/I" + str(source / "PC"),
                         Path(__file__).with_name("smoke.c").resolve(), "/Fe:" + str(exe),
