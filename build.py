@@ -1,5 +1,6 @@
 """Win32 builds for the two Python runtimes used by Battlefield 2."""
 import argparse
+import filecmp
 import os
 from pathlib import Path
 import re
@@ -142,26 +143,47 @@ def build_2718(source, config):
 def package(source, binaries, version, config, name):
     out = ROOT / "out" / version / config
     out.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source / "LICENSE", out / "LICENSE-Python.txt")
+    files = {"LICENSE-Python.txt": source / "LICENSE"}
     if version == "2.3.4":
-        shutil.copy2(BUILD / "zlib/LICENSE", out / "LICENSE-zlib.txt")
+        files["LICENSE-zlib.txt"] = BUILD / "zlib/LICENSE"
     else:
         # PCbuild shares win32/ between configurations. BF2 searches python/.
-        extensions = out / "python"
-        extensions.mkdir(exist_ok=True)
         for pyd in binaries.glob("*.pyd"):
             if pyd.stem.endswith("_d") == (config == "Debug"):
-                shutil.copy2(pyd, extensions)
+                files["python/" + pyd.name] = pyd
     for ext in (".dll", ".lib", ".pdb"):
         if ext != ".pdb" or (binaries / (name + ext)).exists():
-            shutil.copy2(binaries / (name + ext), out)
-    with zipfile.ZipFile(out / "pylib-2.3.4.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+            files[name + ext] = binaries / (name + ext)
+    for relative, path in files.items():
+        (out / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, out / relative)
+
+    stdlib = out / "pylib-2.3.4.zip"
+    with zipfile.ZipFile(stdlib, "w", zipfile.ZIP_DEFLATED) as archive:
         lib = source / "Lib"
         for f in sorted(lib.rglob("*")):
             if f.is_file() and f.suffix not in (".pyc", ".pyo"):
                 archive.write(f, f.relative_to(lib).as_posix())
     print("Built", out, flush=True)
-    return out
+    return [out / relative for relative in files] + [stdlib]
+
+
+def bundle(version, outputs):
+    """Combine only files from this build, sharing identical libraries and licenses."""
+    members = {}
+    for config, paths in outputs.items():
+        for path in paths:
+            relative = path.relative_to(ROOT / "out" / version / config).as_posix()
+            if relative in members and not filecmp.cmp(members[relative], path, shallow=False):
+                raise SystemExit(f"Conflicting {relative} in the {version} builds")
+            members[relative] = path
+
+    destination = ROOT / "out" / f"bf2-python-{version}.zip"
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
+        for relative, path in sorted(members.items()):
+            archive.write(path, relative)
+    print("Bundled", destination, flush=True)
+    return destination
 
 
 def build(source, version, config):
@@ -183,6 +205,7 @@ def parse_args(argv):
     parser.add_argument("--skip-patch", "-skip-patch", action="store_true",
                         help="reuse an already prepared source tree")
     parser.add_argument("--test", action="store_true", help="verify exports and run an embedding test")
+    parser.add_argument("--bundle", action="store_true", help="package Release and Debug in one ZIP per version")
 
     # Accept the old switches as aliases for positional targets.
     aliases = {"-version:" + v: v for v in REVISIONS}
@@ -200,6 +223,8 @@ def parse_args(argv):
             parser.error("invalid or duplicate target: " + target)
     if args.all and (args.version or args.config):
         parser.error("all already includes both versions and configurations")
+    if args.bundle and args.config:
+        parser.error("--bundle includes both Release and Debug")
     return args
 
 
@@ -208,18 +233,20 @@ def main():
     setup_msvc()
     BUILD.mkdir(exist_ok=True)
     versions = REVISIONS if args.all else [args.version or "2.7.18"]
-    configs = CONFIGS if args.all else [args.config or "Release"]
+    configs = CONFIGS if args.all or args.bundle else [args.config or "Release"]
     for version in versions:
         source = prepare(version, args.skip_patch)
         if version == "2.3.4":
             unpack("madler/zlib", ZLIB, BUILD / "zlib")
-        for config in configs:
-            out = build(source, version, config)
+        outputs = {config: build(source, version, config) for config in configs}
+        archive = bundle(version, outputs) if args.bundle else None
+        for config, files in outputs.items():
             if args.test:
-                run(sys.executable, ROOT / "tests/verify.py", source, version, config)
-            if not args.all and args.version is None:
+                run(sys.executable, ROOT / "tests/verify.py", source, version, config,
+                    *([archive] if archive else []))
+            if not args.all and not args.bundle and args.version is None:
                 # Preserve the original root outputs for the legacy commands.
-                for path in out.iterdir():
+                for path in files:
                     if path.suffix in (".dll", ".lib", ".zip"):
                         shutil.copy2(path, ROOT)
 

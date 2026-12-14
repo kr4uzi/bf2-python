@@ -2,9 +2,13 @@
 
 Drop-in Python runtimes for Battlefield 2 on Win32. The original project started because several build errors in the parent fork prevented me from building `dice_py.dll`.
 
-## Build
+## Downloads
 
-For prebuilt DLLs, open a successful [Windows workflow run](https://github.com/kr4uzi/bf2-python/actions/workflows/windows.yml) and download the artifact for your version and configuration.
+Publishing a [release or prerelease](https://github.com/kr4uzi/bf2-python/releases) triggers the Windows builds for that tag. After both versions pass their tests, GitHub Actions attaches two assets, `bf2-python-2.3.4.zip` and `bf2-python-2.7.18.zip`. The same bundles are available as artifacts on successful [workflow runs](https://github.com/kr4uzi/bf2-python/actions/workflows/windows.yml).
+
+Choose one Python version. Each ZIP contains `dice_py.dll` (Release) and `dice_py_d.dll` (Debug) side by side, their import libraries, available symbols, licenses and one shared `pylib-2.3.4.zip`. The 2.7.18 bundle also contains both sets of extensions under `python\`. Debug extensions end in `_d.pyd`.
+
+## Build
 
 To build locally on Windows, install Python 3 (CI uses 3.12), Git and Visual Studio 2022 with the x86 C++ build tools and Windows SDK. Run the commands below in a regular terminal with `python`, `git`, `curl.exe` and `tar.exe` on PATH. `build.py` sets up the x86 compiler environment, downloads the pinned sources and applies the patches. It uses only the Python standard library.
 
@@ -18,6 +22,7 @@ To build locally on Windows, install Python 3 (CI uses 3.12), Git and Visual Stu
 Each directory contains the matching import library and `pylib-2.3.4.zip`. BF2 uses that archive name for **both** versions. Back up your originals and keep the DLL and ZIP from the same build together. Use Release with the retail server. Debug enables CPython reference tracing and requires a host and extensions built for the debug object layout.
 
 - `python build.py all --test` builds and verifies all four combinations. Append `--test` to an individual build to verify just that target.
+- `python build.py all --bundle --test` creates both ZIPs in `out\` and tests the extracted runtimes. Use `python build.py --version 2.3.4 --bundle --test` for just one version.
 - `python build.py` defaults to 2.7.18 Release. Use `python build.py --config Debug` for 2.7.18 Debug. Omitting the version on a single build also copies the DLL, import library and ZIP to the repository root.
 - Short forms such as `python build.py 2.3.4 Debug` and `python build.py -version:2.3.4 -cfg:debug` work too.
 - A normal build refreshes generated sources in `build\`. Use `--skip-patch` to reuse an already patched tree, preferring `python-<version>\` in the repository root over the generated copy.

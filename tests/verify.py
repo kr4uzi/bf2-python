@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 # SHA256 of "ordinal name\n" records in ordinal order from the original
 # 32-bit BF2 DLLs. Addresses and compiler metadata are deliberately ignored.
@@ -15,7 +16,7 @@ EXPORTS_234 = {
 }
 
 
-def verify(source, out, version, config):
+def verify(source, out, version, config, bundled=False):
     debug = config == "Debug"
     name = "dice_py_d" if debug else "dice_py"
     dump = subprocess.check_output(["dumpbin", "/nologo", "/exports", out / (name + ".dll")])
@@ -39,7 +40,7 @@ def verify(source, out, version, config):
         shutil.copy2(out / "pylib-2.3.4.zip", tmp)
         if version == "2.7.18":
             extensions = out / "python"
-            if any(p.stem.endswith("_d") != debug for p in extensions.glob("*.pyd")):
+            if not bundled and any(p.stem.endswith("_d") != debug for p in extensions.glob("*.pyd")):
                 raise SystemExit("Mixed Debug and Release extensions")
             shutil.copytree(extensions, Path(tmp) / "python")
         subprocess.run(["cl", "/nologo", "/MTd" if debug else "/MT",
@@ -49,7 +50,29 @@ def verify(source, out, version, config):
         subprocess.run([exe], cwd=tmp, check=True, timeout=30)
 
 
+def verify_bundle(source, version, config, filename):
+    required = {"dice_py.dll", "dice_py_d.dll", "dice_py.lib", "dice_py_d.lib",
+                "pylib-2.3.4.zip", "LICENSE-Python.txt"}
+    if version == "2.3.4":
+        required.add("LICENSE-zlib.txt")
+    else:
+        required.update(("python/select.pyd", "python/select_d.pyd"))
+    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(filename) as archive:
+        names = archive.namelist()
+        if len(names) != len(set(names)):
+            raise SystemExit("Duplicate paths in " + filename)
+        missing = required.difference(names)
+        if missing:
+            raise SystemExit(f"Missing files in {filename}: {sorted(missing)}")
+        archive.extractall(tmp)
+        print(f"Testing {version} {config} from {filename} ({len(names)} files)", flush=True)
+        verify(source, Path(tmp), version, config, bundled=True)
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
-    source, version, config = sys.argv[1:]
-    verify(Path(source), root / "out" / version / config, version, config)
+    source, version, config, *archive = sys.argv[1:]
+    if archive:
+        verify_bundle(Path(source), version, config, *archive)
+    else:
+        verify(Path(source), root / "out" / version / config, version, config)
