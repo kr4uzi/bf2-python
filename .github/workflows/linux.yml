@@ -1,0 +1,19 @@
+name: Linux server ABI reference
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check pinned Linux server dependencies without running the installer
+        run: |
+          curl --retry 2 --max-time 100 -fsSL https://ftp.bf-games.net/server-files/bf2/bf2-linuxded-1.5.3153.0-installer.tgz -o server.tgz
+          echo "4d849218c1725e7bd6a7e7f164e27b036248f8ded2e30340dd0722c1dfffbab6  server.tgz" | sha256sum -c -
+          mkdir reference
+          tar xOzf server.tgz bf2-linuxded-1.5.3153.0-installer.sh | tail -c +8894 | tar xzf - -C reference ./bin/{ia-32,amd-64}/{bf2,libdice_py.so}
+          python3 tests/linux_reference.py reference
