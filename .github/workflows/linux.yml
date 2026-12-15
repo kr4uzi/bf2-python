@@ -17,3 +17,23 @@ jobs:
           mkdir reference
           tar xOzf server.tgz bf2-linuxded-1.5.3153.0-installer.sh | tail -c +8894 | tar xzf - -C reference ./bin/{ia-32,amd-64}/{bf2,libdice_py.so}
           python3 tests/linux_reference.py reference
+  linux:
+    name: Linux / ${{ matrix.arch }} / ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [ia-32, amd-64]
+        version: ['2.3.4', '2.7.18']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install x86 toolchain
+        if: matrix.arch == 'ia-32'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y gcc-multilib lib32z1-dev
+      - name: Build Linux and test each configuration
+        run: python3 build.py --arch ${{ matrix.arch }} --version ${{ matrix.version }} --bundle --test

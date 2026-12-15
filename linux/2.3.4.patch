@@ -1,0 +1,22 @@
+--- a/Modules/zipimport.c
++++ b/Modules/zipimport.c
+@@ -875,7 +875,7 @@
+ 				"zlib not available");
+ 		goto error;
+ 	}
+-	data = PyObject_CallFunction(decompress, "Ol", raw_data, -15);
++	data = PyObject_CallFunction(decompress, "Oi", raw_data, -15);
+ error:
+ 	Py_DECREF(raw_data);
+ 	return data;
+--- a/Modules/socketmodule.c
++++ b/Modules/socketmodule.c
+@@ -3024,7 +3024,7 @@
+ #endif
+ 	
+ 	/* Guarantee NUL-termination for PyString_FromString() below */
+-	memset((void *) &ip[0], '\0', sizeof(ip) + 1);
++	memset((void *) &ip[0], '\0', sizeof(ip));
+ 
+ 	if (!PyArg_ParseTuple(args, "is#:inet_ntop", &af, &packed, &len)) {
+ 		return NULL;

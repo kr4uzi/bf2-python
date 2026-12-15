@@ -1,0 +1,11 @@
+array arraymodule.c
+cPickle cPickle.c
+cStringIO cStringIO.c
+datetime datetimemodule.c
+itertools itertoolsmodule.c
+operator operator.c
+_random _randommodule.c
+_socket socketmodule.c
+strop stropmodule.c
+time timemodule.c
+zlib zlibmodule.c -lz

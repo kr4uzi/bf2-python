@@ -1,4 +1,4 @@
-"""Win32 builds for the two Python runtimes used by Battlefield 2."""
+"""Build BF2's embedded Python runtimes on Windows or Linux."""
 import argparse
 import filecmp
 import os
@@ -60,18 +60,33 @@ def unpack(repo, revision, destination, paths=()):
     archive = BUILD / (revision + ".tar.gz")
     if not archive.exists():
         temp = archive.with_suffix(".part")
-        run("curl.exe", "-fsSL", "--retry", "3", "-o", temp,
+        run("curl", "-fsSL", "--retry", "3", "-o", temp,
             "https://github.com/{}/archive/{}.tar.gz".format(repo, revision))
         temp.replace(archive)
     if destination.exists():
         shutil.rmtree(destination)
     destination.mkdir(parents=True)
     prefix = repo.split("/")[-1] + "-" + revision
-    run("tar.exe", "-xzf", archive, "-C", destination, "--strip-components", "1",
+    run("tar", "-xzf", archive, "-C", destination, "--strip-components", "1",
         *(prefix + "/" + path for path in paths))
 
 
-def prepare(version, skip_patch):
+def prepare(version, skip_patch, arch):
+    if arch:
+        source = BUILD / arch / ("python-" + version)
+        if skip_patch:
+            if not (source / "Include/Python.h").is_file():
+                raise SystemExit("--skip-patch requires a prepared tree at " + str(source))
+            return source
+        unpack("python/cpython", REVISIONS[version], source)
+        directory = source.relative_to(ROOT).as_posix()
+        run("git", "apply", "--directory=" + directory, ROOT / "linux" / (version + ".patch"))
+        if version == "2.7.18":
+            # Both platforms ship one shared standard library.
+            for patch in sorted((ROOT / "patches").glob("*.patch")):
+                run("git", "apply", "--whitespace=nowarn", "--directory=" + directory,
+                    "--include=" + directory + "/Lib/*", patch)
+        return source
     if skip_patch:
         source = ROOT / ("python-" + version)
         if not source.exists():
@@ -140,20 +155,48 @@ def build_2718(source, config):
     return source / "PCbuild/win32"
 
 
-def package(source, binaries, version, config, name):
+def build_linux(source, version, config, arch):
+    """Use CPython's own configure checks and make rules for each target ABI."""
+    tree = BUILD / arch / version / config
+    if tree.exists():
+        shutil.rmtree(tree)
+    shutil.copytree(source, tree, symlinks=True)
+    linux = ROOT / "linux"
+    modules = tree / "Modules"
+    shutil.copy2(linux / "getpath.c", modules / "getpath.c")
+    if version == "2.3.4":
+        shutil.copy2(ROOT / "legacy/config.c", modules / "config.c.in")
+        (modules / "Setup.dist").write_text("")
+    (modules / "Setup.local").write_text(
+        (linux / "Setup.common").read_text() + (linux / ("Setup." + version)).read_text())
+
+    flag = "-m32" if arch == "ia-32" else "-m64"
+    debug = config == "Debug"
+    options = ["--with-pydebug"] if debug else []
+    cc = "gcc " + flag + " -std=gnu89"
+    run("env", "CC=" + cc, "MACHDEP=linux2", "sh", "configure", "--quiet",
+        "--enable-unicode=ucs2", "--with-threads", *options, cwd=tree)
+    flags = "-fPIC -fno-strict-aliasing -fwrapv -fcommon "
+    flags += "-O0 -g" if debug else "-O2 -DNDEBUG"
+    static = "libpython" + version[:3] + ".a"
+    run("make", "-s", "-j4", "CFLAGS=" + flags, static, cwd=tree)
+
+    name = "libdice_py_d.so" if debug else "libdice_py.so"
+    link = []
+    if version == "2.7.18" and arch == "amd-64":
+        # Keep CPython's _64 entry point and also provide BF2's original name.
+        init = "Py_InitModule4TraceRefs" if debug else "Py_InitModule4"
+        link.append(f"-Wl,--defsym,{init}={init}_64")
+    run("gcc", flag, "-shared", "-Wl,-z,defs,-soname," + name, *link, "-o", name,
+        "-Wl,--whole-archive", static, "-Wl,--no-whole-archive",
+        "-lz", "-lm", "-lutil", "-ldl", "-lpthread", cwd=tree)
+    return tree / name
+
+
+def package(source, version, config, files):
     out = ROOT / "out" / version / config
     out.mkdir(parents=True, exist_ok=True)
-    files = {"LICENSE-Python.txt": source / "LICENSE"}
-    if version == "2.3.4":
-        files["LICENSE-zlib.txt"] = BUILD / "zlib/LICENSE"
-    else:
-        # PCbuild shares win32/ between configurations. BF2 searches python/.
-        for pyd in binaries.glob("*.pyd"):
-            if pyd.stem.endswith("_d") == (config == "Debug"):
-                files["python/" + pyd.name] = pyd
-    for ext in (".dll", ".lib", ".pdb"):
-        if ext != ".pdb" or (binaries / (name + ext)).exists():
-            files[name + ext] = binaries / (name + ext)
+    files["LICENSE-Python.txt"] = source / "LICENSE"
     for relative, path in files.items():
         (out / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, out / relative)
@@ -168,7 +211,7 @@ def package(source, binaries, version, config, name):
     return [out / relative for relative in files] + [stdlib]
 
 
-def bundle(version, outputs):
+def bundle(version, outputs, arch):
     """Combine only files from this build, sharing identical libraries and licenses."""
     members = {}
     for config, paths in outputs.items():
@@ -178,7 +221,8 @@ def bundle(version, outputs):
                 raise SystemExit(f"Conflicting {relative} in the {version} builds")
             members[relative] = path
 
-    destination = ROOT / "out" / f"bf2-python-{version}.zip"
+    prefix = f"linux-{arch}" if arch else "bf2-python"
+    destination = ROOT / "out" / f"{prefix}-{version}.zip"
     with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
         for relative, path in sorted(members.items()):
             archive.write(path, relative)
@@ -186,14 +230,27 @@ def bundle(version, outputs):
     return destination
 
 
-def build(source, version, config):
+def build(source, version, config, arch):
+    print("Building", arch or "Win32", "Python", version, config, flush=True)
+    if arch:
+        library = build_linux(source, version, config, arch)
+        return package(source, version, config, {f"bin/{arch}/{library.name}": library})
+
+    files = {}
     name = "dice_py_d" if config == "Debug" else "dice_py"
-    print("Building Python", version, config, flush=True)
     if version == "2.3.4":
         binaries = build_234(source, config, name)
+        files["LICENSE-zlib.txt"] = BUILD / "zlib/LICENSE"
     else:
         binaries = build_2718(source, config)
-    return package(source, binaries, version, config, name)
+        # PCbuild shares win32/ between configurations. BF2 searches python/.
+        for pyd in binaries.glob("*.pyd"):
+            if pyd.stem.endswith("_d") == (config == "Debug"):
+                files["python/" + pyd.name] = pyd
+    for ext in (".dll", ".lib", ".pdb"):
+        if ext != ".pdb" or (binaries / (name + ext)).exists():
+            files[name + ext] = binaries / (name + ext)
+    return package(source, version, config, files)
 
 
 def parse_args(argv):
@@ -201,6 +258,7 @@ def parse_args(argv):
     parser.add_argument("targets", nargs="*", metavar="TARGET",
                         help="all, or a version and configuration (e.g. 2.3.4 Debug)")
     parser.add_argument("--version", choices=REVISIONS, help="Python version (default 2.7.18)")
+    parser.add_argument("--arch", choices=("ia-32", "amd-64"), help="Linux server architecture")
     parser.add_argument("--config", type=str.title, choices=CONFIGS, help="build configuration (default Release)")
     parser.add_argument("--skip-patch", "-skip-patch", action="store_true",
                         help="reuse an already prepared source tree")
@@ -230,21 +288,29 @@ def parse_args(argv):
 
 def main():
     args = parse_args(sys.argv[1:])
-    setup_msvc()
+    if sys.platform.startswith("linux"):
+        args.arch = args.arch or ("amd-64" if sys.maxsize > 2**32 else "ia-32")
+    elif args.arch:
+        raise SystemExit("--arch is supported on Linux only")
+    else:
+        setup_msvc()
     BUILD.mkdir(exist_ok=True)
     versions = REVISIONS if args.all else [args.version or "2.7.18"]
     configs = CONFIGS if args.all or args.bundle else [args.config or "Release"]
     for version in versions:
-        source = prepare(version, args.skip_patch)
-        if version == "2.3.4":
+        source = prepare(version, args.skip_patch, args.arch)
+        if not args.arch and version == "2.3.4":
             unpack("madler/zlib", ZLIB, BUILD / "zlib")
-        outputs = {config: build(source, version, config) for config in configs}
-        archive = bundle(version, outputs) if args.bundle else None
+        outputs = {config: build(source, version, config, args.arch) for config in configs}
+        archive = bundle(version, outputs, args.arch) if args.bundle else None
         for config, files in outputs.items():
-            if args.test:
+            if args.test and args.arch:
+                run(sys.executable, ROOT / "tests/verify_linux.py", args.arch, version,
+                    config, archive or ROOT / "out" / version / config)
+            elif args.test:
                 run(sys.executable, ROOT / "tests/verify.py", source, version, config,
                     *([archive] if archive else []))
-            if not args.all and not args.bundle and args.version is None:
+            if not args.arch and not args.all and not args.bundle and args.version is None:
                 # Preserve the original root outputs for the legacy commands.
                 for path in files:
                     if path.suffix in (".dll", ".lib", ".zip"):

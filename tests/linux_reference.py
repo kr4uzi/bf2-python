@@ -26,6 +26,32 @@ def symbols(path):
     return result
 
 
+def builtin_names(path):
+    data = path.read_bytes()
+    width = 4 if data[4] == 1 else 8
+    segments = []
+    for row in output("readelf", "-lW", path):
+        fields = row.split()
+        if fields[:1] == ["LOAD"]:
+            segments.append(tuple(int(fields[i], 16) for i in (1, 2, 4)))
+
+    def offset(address):
+        for start, base, size in segments:
+            if base <= address < base + size:
+                return start + address - base
+        raise ValueError(hex(address))
+
+    table = next(l for l in output("nm", "-S", path) if l.endswith(" _PyImport_Inittab"))
+    address, size = (int(word, 16) for word in table.split()[:2])
+    names = []
+    for pos in range(offset(address), offset(address) + size, 2 * width):
+        ptr = int.from_bytes(data[pos:pos + width], "little")
+        if not ptr:
+            break
+        names.append(data[offset(ptr):].split(b"\0", 1)[0].decode("ascii"))
+    return names
+
+
 def inspect(directory):
     host, library = directory / "bf2", directory / "libdice_py.so"
     for path, digest in zip((host, library), PINS[directory.name]):
@@ -40,6 +66,10 @@ def inspect(directory):
     print("data", {k: v[1] for k,v in required.items() if v[0] == "OBJECT"})
     print("types", {k: exports[k][1] for k in ("PyInt_Type", "PyString_Type", "_Py_NoneStruct") if k in exports})
     print("symbols", len(exports), hashlib.sha256("\n".join(sorted(exports)).encode()).hexdigest())
+    print("builtins", builtin_names(library))
+    if directory.name == "ia-32":
+        for i in range(0, len(exports), 30):
+            print("ABI", " ".join(sorted(exports)[i:i+30]))
     print("init", " ".join(l.split()[-1] for l in output("nm", "-D", library)
                            if l.split() and l.split()[-1].startswith(("init", "Py_InitModule", "PyUnicodeUCS")) and
                            (not l.split()[-1].startswith("PyUnicodeUCS") or l.endswith("FromUnicode"))))
