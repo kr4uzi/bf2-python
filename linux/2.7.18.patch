@@ -1,23 +1,5 @@
 --- a/Include/object.h
 +++ b/Include/object.h
-@@ -77,7 +77,7 @@
- /* PyObject_HEAD defines the initial segment of every PyObject. */
- #define PyObject_HEAD                   \
-     _PyObject_HEAD_EXTRA                \
--    Py_ssize_t ob_refcnt;               \
-+    int ob_refcnt;                      \
-     struct _typeobject *ob_type;
- 
- #define PyObject_HEAD_INIT(type)        \
-@@ -95,7 +95,7 @@
-  */
- #define PyObject_VAR_HEAD               \
-     PyObject_HEAD                       \
--    Py_ssize_t ob_size; /* Number of items in variable part */
-+    int ob_size; /* Number of items in variable part */
- #define Py_INVALID_SIZE (Py_ssize_t)-1
- 
- /* Nothing is actually declared to be a PyObject, but every pointer to
 @@ -324,7 +324,7 @@
  typedef struct _typeobject {
      PyObject_VAR_HEAD

@@ -178,8 +178,13 @@ def build_linux(source, version, config, arch):
         "--enable-unicode=ucs2", "--with-threads", *options, cwd=tree)
     flags = "-fPIC -fno-strict-aliasing -fwrapv -fcommon "
     flags += "-O0 -g" if debug else "-O2 -DNDEBUG"
-    static = "libpython" + version[:3] + ".a"
-    run("make", "-s", "-j4", "CFLAGS=" + flags, static, cwd=tree)
+    static = "libpython" + version.rsplit(".", 1)[0] + ".a"
+    # DICE exported the grammar printer and Unicode tables without registering
+    # unicodedata as a built-in. The retail library omits Py_FrozenMain.
+    extra = ["Parser/printgrammar.o", "Modules/unicodedata.o"] if version == "2.3.4" else []
+    run("make", "-s", "-j4", "CFLAGS=" + flags, static, *extra, cwd=tree)
+    if version == "2.3.4":
+        run("ar", "d", static, "frozenmain.o", cwd=tree)
 
     name = "libdice_py_d.so" if debug else "libdice_py.so"
     link = []
@@ -188,7 +193,7 @@ def build_linux(source, version, config, arch):
         init = "Py_InitModule4TraceRefs" if debug else "Py_InitModule4"
         link.append(f"-Wl,--defsym,{init}={init}_64")
     run("gcc", flag, "-shared", "-Wl,-z,defs,-soname," + name, *link, "-o", name,
-        "-Wl,--whole-archive", static, "-Wl,--no-whole-archive",
+        "-Wl,--whole-archive", static, "-Wl,--no-whole-archive", *extra,
         "-lz", "-lm", "-lutil", "-ldl", "-lpthread", cwd=tree)
     return tree / name
 

@@ -19,28 +19,33 @@ int main(void)
         "         'datetime _random').split()\n"
         "names.sort()\n"
         "assert sys.builtin_module_names == tuple(names), sys.builtin_module_names\n"
-#ifdef _WIN32
-        "assert 'nt' not in sys.modules and 'os' not in sys.modules\n"
+        "assert 'nt' not in sys.modules and 'posix' not in sys.modules and 'os' not in sys.modules\n"
         "import bf2_os\n"
-        "assert 'nt' not in sys.modules and sys.builtin_module_names == tuple(names)\n"
+        "assert 'nt' not in sys.modules and 'posix' not in sys.modules\n"
+        "assert sys.builtin_module_names == tuple(names)\n"
         "import os\n"
+#ifdef _WIN32
         "assert os.name == 'nt' and os.path.join('a', 'b') == 'a\\\\b'\n"
-        "assert not hasattr(os, 'getcwd')\n"
+#else
+        "assert os.name == 'posix' and os.path.join('a', 'b') == 'a/b'\n"
 #endif
+        "assert not hasattr(os, 'getcwd')\n"
 #else
         "import thread, threading, json, select, unicodedata\n"
 #endif
-#if defined(__linux__) && PY_MINOR_VERSION == 3
-        "import _socket as socket\n"
-#else
         "import socket\n"
         "assert socket.__file__.startswith('pylib-2.3.4.zip')\n"
-#endif
         "sock = socket.socket()\n"
         "sock.close()\n"
 #ifdef __linux__
         "assert sys.platform == 'linux2' and sys.maxunicode == 65535\n"
         "assert sys.path == ['pylib-2.3.4.zip', 'scripts']\n"
+        "s = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)\n"
+        "s.settimeout(2)\n"
+        "s.bind(('127.0.0.1', 0))\n"
+        "assert s.sendto('bf2', s.getsockname()) == 3\n"
+        "assert s.recvfrom(16)[0] == 'bf2'\n"
+        "s.close()\n"
         "import gc\n"
         "gc.collect()\n"
 #endif

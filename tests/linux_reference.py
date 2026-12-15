@@ -4,6 +4,10 @@ from pathlib import Path
 import subprocess
 import sys
 
+IMPORTS = Path(__file__).with_name('linux-imports.txt')
+# SHA-256 of sorted, newline-separated Py* and _Py* names on both Linux ABIs.
+EXPORTS_234 = 'e32b14c90cf56ef2603bf9df5f1a08989b6242f036355a546beea98d3b659746'
+
 # kr4uzi/OpenBF2, matching branch, targets/inventory.csv
 PINS = {
     "ia-32": ("375142257fd35ccef948701755ec133015251664eb8bdf8b5c1ef0b95379d675",
@@ -61,21 +65,20 @@ def inspect(directory):
         raise SystemExit("Missing libdice_py.so dependency")
     print(directory, "reference")
     exports = symbols(library)
-    required = {k: v for k, v in symbols(host).items() if k in exports}
-    print("imports", " ".join(sorted(required)))
-    print("data", {k: v[1] for k,v in required.items() if v[0] == "OBJECT"})
-    print("types", {k: exports[k][1] for k in ("PyInt_Type", "PyString_Type", "_Py_NoneStruct") if k in exports})
-    print("symbols", len(exports), hashlib.sha256("\n".join(sorted(exports)).encode()).hexdigest())
-    print("builtins", builtin_names(library))
-    if directory.name == "ia-32":
-        for i in range(0, len(exports), 30):
-            print("ABI", " ".join(sorted(exports)[i:i+30]))
-    print("init", " ".join(l.split()[-1] for l in output("nm", "-D", library)
-                           if l.split() and l.split()[-1].startswith(("init", "Py_InitModule", "PyUnicodeUCS")) and
-                           (not l.split()[-1].startswith("PyUnicodeUCS") or l.endswith("FromUnicode"))))
-    print("paths", [l for l in output("strings", library) if "pylib-" in l or l in ("linux2", "<prefix>", "<exec prefix>", "<full path>")])
-    print("table", [l for l in output("nm", "-S", library) if "Inittab" in l])
-    print("dependencies", [l for l in output("readelf", "-dW", library) if "NEEDED" in l or "SONAME" in l])
+    required = sorted(symbols(host).keys() & exports.keys())
+    if required != IMPORTS.read_text().split():
+        raise SystemExit("Server imports differ from the checked-in list")
+    check_exports(exports)
+    print("Built-ins:", " ".join(builtin_names(library)))
+    print("Host data sizes:", {k: size for k, (kind, size, _) in symbols(host).items()
+                               if k in required and kind == "OBJECT"})
+
+
+def check_exports(exports):
+    digest = hashlib.sha256("\n".join(sorted(exports)).encode()).hexdigest()
+    if digest != EXPORTS_234:
+        raise SystemExit(f"Original 2.3.4 Python export list mismatch ({len(exports)} symbols, {digest})")
+    print(f"Matched all {len(exports)} original Python symbol names", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-name: BF2 Python for Windows
+name: BF2 Python for Windows and Linux
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  windows:
     name: Win32 / ${{ matrix.version }} / Release and Debug
     runs-on: windows-2022
     timeout-minutes: 20
@@ -35,12 +35,78 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           path: out/bf2-python-${{ matrix.version }}.zip
+          name: parts-win32-${{ matrix.version }}
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  linux:
+    name: Linux / ${{ matrix.arch }} / Release and Debug
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [ia-32, amd-64]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install x86 toolchain
+        if: matrix.arch == 'ia-32'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y gcc-multilib lib32z1-dev
+      - name: Build Linux and test each configuration
+        run: python3 build.py all --arch ${{ matrix.arch }} --bundle --test
+
+      - name: Run a single Python 2.3 host against both release libraries
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          flag=-m64
+          if [ "$ARCH" = ia-32 ]; then flag=-m32; fi
+          headers="build/$ARCH/2.3.4/Release"
+          gcc "$flag" -fno-pie -no-pie -I"$headers" -I"$headers/Include" tests/linux_host.c \
+            -L"out/2.3.4/Release/bin/$ARCH" -ldice_py -o "$RUNNER_TEMP/host"
+          for version in 2.3.4 2.7.18; do
+            (cd "out/$version/Release" && LD_LIBRARY_PATH="$PWD/bin/$ARCH" "$RUNNER_TEMP/host" "$version")
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/linux-${{ matrix.arch }}-*.zip
+          name: parts-${{ matrix.arch }}
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  bundle:
+    name: Combine Windows and Linux / ${{ matrix.version }}
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        version: ['2.3.4', '2.7.18']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: parts-*
+          path: parts
+          merge-multiple: true
+      - run: python3 tools/bundle.py ${{ matrix.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/bf2-python-${{ matrix.version }}.zip
           archive: false
           if-no-files-found: error
 
   check:
     name: Check release downloads
-    needs: build
+    needs: bundle
     runs-on: ubuntu-latest
     steps:
       - &download

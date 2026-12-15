@@ -1,5 +1,6 @@
 """Check Linux BF2 ELF imports and boot a native embedder against packaged files."""
 from pathlib import Path
+import hashlib
 import os
 import shutil
 import subprocess
@@ -7,7 +8,8 @@ import sys
 import tempfile
 import zipfile
 
-from linux_reference import symbols, output
+from linux_reference import IMPORTS, check_exports, output, symbols
+from verify import SOCKET_234
 
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
@@ -22,12 +24,12 @@ def check(library, arch, version, debug):
     dynamic = output("readelf", "-Wd", library)
     if not any("SONAME" in line and f"[{library.name}]" in line for line in dynamic):
         raise SystemExit("Incorrect shared library name")
-    exports = {k:v for k,v in symbols(library).items() if v[2] != "UND"}
+    exports = {k: v for k, v in symbols(library).items() if v[2] != "UND"}
     if debug:
         if "Py_InitModule4TraceRefs" not in exports or "Py_InitModule4" in exports:
             raise SystemExit("Unexpected debug ABI")
     else:
-        required = (TESTS / "linux-imports.txt").read_text().split()
+        required = IMPORTS.read_text().split()
         missing = set(required).difference(exports)
         if missing:
             raise SystemExit(f"Missing BF2 imports: {sorted(missing)}")
@@ -46,8 +48,7 @@ def check(library, arch, version, debug):
                 raise SystemExit(f"Wrong {name} layout: expected {size}, got {exports[name]}")
         print(f"ELF{bits}: all {len(required)} BF2 imports and data sizes passed", flush=True)
         if version == "2.3.4":
-            for i in range(0, len(exports), 30):
-                print("ABI", " ".join(sorted(exports)[i:i+30]))
+            check_exports(exports)
 
 
 def verify(arch, version, config, package):
@@ -64,6 +65,12 @@ def verify(arch, version, config, package):
             shutil.copytree(package / "bin" / arch, work / "bin" / arch)
         library = work / "bin" / arch / name
         check(library, arch, version, debug)
+        if version == "2.3.4":
+            with zipfile.ZipFile(work / "pylib-2.3.4.zip") as lib:
+                if hashlib.sha256(lib.read("socket.py")).hexdigest() != SOCKET_234:
+                    raise SystemExit("Modified socket.py in the 2.3.4 archive")
+            (work / "scripts").mkdir()
+            shutil.copy2(ROOT / "examples/bf2_os.py", work / "scripts")
         exe = library.parent / "smoke"
         subprocess.run(["gcc", "-m32" if arch == "ia-32" else "-m64", "-fno-pie", "-no-pie",
                         "-I", tree, "-I", tree / "Include", TESTS / "smoke.c",
