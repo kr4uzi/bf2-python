@@ -1,14 +1,3 @@
---- a/Modules/zipimport.c
-+++ b/Modules/zipimport.c
-@@ -875,7 +875,7 @@
- 				"zlib not available");
- 		goto error;
- 	}
--	data = PyObject_CallFunction(decompress, "Ol", raw_data, -15);
-+	data = PyObject_CallFunction(decompress, "Oi", raw_data, -15);
- error:
- 	Py_DECREF(raw_data);
- 	return data;
 --- a/Modules/socketmodule.c
 +++ b/Modules/socketmodule.c
 @@ -3024,7 +3024,7 @@

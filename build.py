@@ -72,38 +72,35 @@ def unpack(repo, revision, destination, paths=()):
 
 
 def prepare(version, skip_patch, arch):
-    if arch:
-        source = BUILD / arch / ("python-" + version)
-        if skip_patch:
-            if not (source / "Include/Python.h").is_file():
-                raise SystemExit("--skip-patch requires a prepared tree at " + str(source))
-            return source
-        unpack("python/cpython", REVISIONS[version], source)
-        directory = source.relative_to(ROOT).as_posix()
-        run("git", "apply", "--directory=" + directory, ROOT / "linux" / (version + ".patch"))
-        if version == "2.7.18":
-            # Both platforms ship one shared standard library.
-            for patch in sorted((ROOT / "patches").glob("*.patch")):
-                run("git", "apply", "--whitespace=nowarn", "--directory=" + directory,
-                    "--include=" + directory + "/Lib/*", patch)
-        return source
+    name = "python-" + version
+    source = (BUILD / arch if arch else BUILD) / name
     if skip_patch:
-        source = ROOT / ("python-" + version)
-        if not source.exists():
-            source = BUILD / ("python-" + version)
+        if not arch and (ROOT / name).exists():
+            source = ROOT / name
         if not (source / "Include" / "Python.h").is_file():
-            raise SystemExit("-skip-patch requires a prepared tree at " + str(source))
+            raise SystemExit("--skip-patch requires a prepared tree at " + str(source))
         return source
 
-    source = BUILD / ("python-" + version)
     # The 2.3.4 Mac tools include file names that cannot be checked out on NTFS.
-    unpack("python/cpython", REVISIONS[version], source,
-           ("Include", "Lib", "Modules", "Objects", "Parser", "PC", "PCbuild",
-            "Python", "LICENSE", "setup.py"))
-    patches = ROOT / ("legacy" if version == "2.3.4" else "patches")
-    for patch in sorted(patches.glob("*.patch")):
-        run("git", "apply", "--whitespace=nowarn",
-            "--directory=" + source.relative_to(ROOT).as_posix(), patch)
+    paths = () if arch else ("Include", "Lib", "Modules", "Objects", "Parser",
+                             "PC", "PCbuild", "Python", "LICENSE", "setup.py")
+    unpack("python/cpython", REVISIONS[version], source, paths)
+    directory = source.relative_to(ROOT).as_posix()
+
+    def apply_patch(path, *options):
+        run("git", "apply", "--whitespace=nowarn", "--directory=" + directory,
+            *options, ROOT / path)
+
+    if version == "2.3.4":
+        apply_patch("legacy/zipimport.patch")
+        apply_patch("linux/2.3.4.patch" if arch else "legacy/001-msvc.patch")
+    else:
+        if arch:
+            apply_patch("linux/2.7.18.patch")
+        # Both platforms ship one shared standard library.
+        options = ("--include=" + directory + "/Lib/*",) if arch else ()
+        for patch in sorted((ROOT / "patches").glob("*.patch")):
+            apply_patch(patch, *options)
     return source
 
 

@@ -56,6 +56,11 @@ Each directory contains the matching import library and `pylib-2.3.4.zip`. BF2 u
 
 The 2.3.4 builds reproduce the original 30 built-in names, including `_socket`. The native threading API is present, but the Python `thread` module is absent. Windows uses modern MSVC and links zlib 1.3.2 statically. The original Windows binaries used MSVC 7.1 and separate zlib DLLs.
 
+Two changes to the pinned CPython 2.3.4 sources affect ZIP imports and sockets.
+
+- **Matches DICE on Windows and Linux.** The [shared ZIP patch](legacy/zipimport.patch) uses `Oi` to pass the integer `-15` to zlib, matching all three original Windows DLLs and both Linux libraries. This [CPython fix](https://github.com/python/cpython/commit/ee8f10fa37335cbbb8830c200edefd91605c22ac) prevents compressed imports from failing on AMD64 Linux.
+- **Intentional deviation from DICE on Linux.** The [Linux socket patch](linux/2.3.4.patch) applies [CPython's correction to `inet_ntop`](https://github.com/python/cpython/commit/80961f3ca90ab48470fad8bb2310f19896ec9b7b). Both original Linux 1.5.3153.0 libraries clear one byte beyond the address buffer. Our native `_socket` implementation clears only the buffer. The bundled `socket.py` stays byte-for-byte identical to the original.
+
 Python 2.7.18 adds `thread` and other modules. Linux builds common extensions directly into the library. **2.7.18 compatibility with the retail server is experimental.** The Linux build adapts the type object layout for BF2's copies of Python data objects and provides the original `Py_InitModule4` entry point on AMD64. A 2.3 host loading 2.7.18 reports a Python C API version warning (1012 vs 1013). Use matching patched headers for native extensions.
 
 CI starts each packaged runtime in a native application, registers a host module and checks compressed imports, sockets and shutdown. It also verifies the following properties.
