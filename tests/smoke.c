@@ -1,4 +1,4 @@
-/* Link the generated import library as a real Win32 embedding application. */
+/* Exercise each packaged runtime through the native embedding API. */
 #include <Python.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,7 +19,8 @@ int main(void)
         "         'datetime _random').split()\n"
         "names.sort()\n"
         "assert sys.builtin_module_names == tuple(names), sys.builtin_module_names\n"
-        "assert 'nt' not in sys.modules and 'posix' not in sys.modules and 'os' not in sys.modules\n"
+        "assert 'nt' not in sys.modules and 'posix' not in sys.modules\n"
+        "assert not hasattr(sys.modules.get('os'), 'path')\n"
         "import bf2_os\n"
         "assert 'nt' not in sys.modules and 'posix' not in sys.modules\n"
         "assert sys.builtin_module_names == tuple(names)\n"

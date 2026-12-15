@@ -1,4 +1,4 @@
-/* CPython 2.3.4 Win32 built-ins in the order used by the BF2 host.
+/* CPython 2.3.4 built-ins in the order used by the BF2 host.
  * The native thread API is enabled, but the thread module isn't registered.
  */
 #include "Python.h"
