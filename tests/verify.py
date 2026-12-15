@@ -14,6 +14,8 @@ EXPORTS_234 = {
     "Release": "9a490118c31fe8b61205c7f9ceae69db7233c505cdeb91be46345b180c34bbe4",
     "Debug": "c0eaf25740b5bfd6b9fce2a684aef6a3c5dcde29b73466cbdf2a20e5a0b656bf",
 }
+# Original BF2 socket.py, also identical to the upstream CPython 2.3.4 file.
+SOCKET_234 = "1b8366c4ea3dfc23db5ae57d0e63ff0ddd6db6d8c94d26472814118770a69a5d"
 
 
 def verify(source, out, version, config, bundled=False):
@@ -38,7 +40,15 @@ def verify(source, out, version, config, bundled=False):
         # Keep the host beside its DLL and run with the packaged library on sys.path.
         shutil.copy2(out / (name + ".dll"), tmp)
         shutil.copy2(out / "pylib-2.3.4.zip", tmp)
-        if version == "2.7.18":
+        if version == "2.3.4":
+            with zipfile.ZipFile(Path(tmp) / "pylib-2.3.4.zip") as lib:
+                if hashlib.sha256(lib.read("socket.py")).hexdigest() != SOCKET_234:
+                    raise SystemExit("socket.py differs from the original BF2 library")
+            # Only the test caller opts in. The example stays outside the bundle.
+            scripts = Path(tmp) / "python"
+            scripts.mkdir()
+            shutil.copy2(Path(__file__).resolve().parents[1] / "examples/bf2_os.py", scripts)
+        else:
             extensions = out / "python"
             if not bundled and any(p.stem.endswith("_d") != debug for p in extensions.glob("*.pyd")):
                 raise SystemExit("Mixed Debug and Release extensions")

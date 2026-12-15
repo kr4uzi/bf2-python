@@ -8,7 +8,7 @@ int main(void)
     static PyMethodDef methods[] = {{NULL, NULL, 0, NULL}};
     int failed;
     static const char test[] =
-        "import sys, host, _socket, socket, zipimport, zlib, math, datetime, re\n"
+        "import sys, host, _socket, zipimport, zlib, math, datetime, re\n"
         "assert re.__file__.startswith('pylib-2.3.4.zip')\n"
         "assert zlib.decompress(zlib.compress('BF2')) == 'BF2'\n"
         "assert '_socket' in sys.builtin_module_names\n"
@@ -19,9 +19,19 @@ int main(void)
         "         'datetime _random').split()\n"
         "names.sort()\n"
         "assert sys.builtin_module_names == tuple(names), sys.builtin_module_names\n"
+        "assert 'nt' not in sys.modules and 'os' not in sys.modules\n"
+        "import bf2_os\n"
+        "assert 'nt' not in sys.modules and sys.builtin_module_names == tuple(names)\n"
+        "import os\n"
+        "assert os.name == 'nt' and os.path.join('a', 'b') == 'a\\\\b'\n"
+        "assert not hasattr(os, 'getcwd')\n"
 #else
         "import thread, threading, json, select, unicodedata\n"
 #endif
+        "import socket\n"
+        "assert socket.__file__.startswith('pylib-2.3.4.zip')\n"
+        "sock = socket.socket()\n"
+        "sock.close()\n"
 #ifdef Py_TRACE_REFS
         "assert hasattr(sys, 'gettotalrefcount')\n"
 #else

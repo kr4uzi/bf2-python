@@ -29,11 +29,24 @@ Each directory contains the matching import library and `pylib-2.3.4.zip`. BF2 u
 
 ## Compatibility and tests
 
-The 2.3.4 build reproduces the 30 original built-in module names, including `_socket`. The native threading API is present, but Python's `thread` module is absent from that table. BF2 also omits `nt`, so the bundled `socket.py` avoids importing `os`. Other scripts that require a full `os` module may fail. This build uses modern MSVC and links zlib 1.3.2 statically. The original binaries used MSVC 7.1 and separate zlib DLLs.
+The 2.3.4 build reproduces the 30 original built-in module names, including `_socket`. The native threading API is present, but Python's `thread` module is absent from that table. This build uses modern MSVC and links zlib 1.3.2 statically. The original binaries used MSVC 7.1 and separate zlib DLLs.
 
 The 2.7.18 build includes `thread` and a built-in `_socket`. The matching `.pyd` extensions, including `select`, are in each artifact's `python\` directory. Merge these files into the server's `python\` directory to use them.
 
 The [Windows workflow](https://github.com/kr4uzi/bf2-python/actions/workflows/windows.yml) starts each DLL in a small embedding application, registers a host module and imports from the packaged standard library. For 2.3.4 it also checks all export names and ordinals against fingerprints of the original DLLs (807 Release, 821 Debug). Running the actual game remains a separate test.
+
+## Optional socket import on BF2 Python 2.3.4
+
+Both the original BF2 library and this build ship the same unmodified `socket.py`. The built-in `_socket` is available directly. The higher-level `socket` module imports `os`, which expects a native module such as `nt`. BF2 omits it.
+
+If your script needs the wrapper, put [bf2_os.py](examples/bf2_os.py) on the script search path and run this once at startup, before the first attempt to import `os` or `socket`.
+
+```python
+import bf2_os
+import os, socket
+```
+
+The example temporarily adds an empty `nt` module and lists it in `sys.builtin_module_names` so the original `os.py` can load. It then restores both settings. The limited `os` module stays cached for the whole interpreter. Pure path operations such as `os.path.join` work, but native functions such as `os.getcwd` and `os.listdir` are unavailable. The example is separate from the release bundles. CI checks the original `socket.py` hash and tests the example in a native host.
 
 ## Original debugpy experiment with Python 2.7.18
 
