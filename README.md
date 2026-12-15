@@ -4,7 +4,7 @@ Embedded Python 2.3.4 and 2.7.18 for Battlefield 2 on Windows and the Linux dedi
 
 ## Downloads
 
-Publishing a [release or prerelease](https://github.com/kr4uzi/bf2-python/releases) builds the tagged code. After the Windows and Linux tests pass, GitHub Actions attaches two ZIPs, `bf2-python-2.3.4.zip` and `bf2-python-2.7.18.zip`. The same bundles are available from successful [workflow runs](https://github.com/kr4uzi/bf2-python/actions/workflows/windows.yml).
+Publishing a [release or prerelease](https://github.com/kr4uzi/bf2-python/releases) builds the tagged code. After the Windows and Linux tests pass, GitHub Actions attaches two ZIPs, `bf2-python-2.3.4.zip` and `bf2-python-2.7.18.zip`. The same bundles are available from successful [workflow runs](https://github.com/kr4uzi/bf2-python/actions/workflows/build.yml).
 
 Choose **one** Python version and back up the originals. Each ZIP contains all three targets and a shared `pylib-2.3.4.zip`. BF2 uses that filename for both versions. Keep the library and its matching ZIP together.
 
@@ -16,12 +16,12 @@ Choose **one** Python version and back up the originals. Each ZIP contains all t
 
 Use **Release** with the retail server. Debug enables CPython reference tracing and requires a host and extensions compiled for that object layout.
 
-- **Linux** — Copy the appropriate `bin/<arch>/libdice_py.so` and `pylib-2.3.4.zip` to the same relative paths in the server directory. The Linux builds use system zlib and search `pylib-2.3.4.zip:scripts` at startup. Older distributions may need a local build against their glibc.
+- **Linux** — Copy the appropriate `bin/<arch>/libdice_py.so` and `pylib-2.3.4.zip` to the same relative paths in the server directory. The Linux builds use system zlib and search `pylib-2.3.4.zip:scripts` at startup. CI targets glibc 2.35. On older distributions build locally against the installed glibc.
 - **Windows** — Copy the DLL and standard library to the game directory. For 2.7.18 also merge the matching extensions from `python/` into the game's `python/` directory. Debug extensions end in `_d.pyd`. The bundles include Windows import libraries and available symbols.
 
 ## Build on Linux
 
-On x86-64 Ubuntu 24.04, install the native tools and optionally the 32-bit toolchain.
+On x86-64 Ubuntu 22.04 or newer, install the native tools and optionally the 32-bit toolchain.
 
 ```sh
 sudo apt-get install build-essential binutils git curl python3 zlib1g-dev
@@ -56,7 +56,7 @@ Each directory contains the matching import library and `pylib-2.3.4.zip`. BF2 u
 
 The 2.3.4 builds reproduce the original 30 built-in names, including `_socket`. The native threading API is present, but the Python `thread` module is absent. Windows uses modern MSVC and links zlib 1.3.2 statically. The original Windows binaries used MSVC 7.1 and separate zlib DLLs.
 
-Python 2.7.18 adds `thread` and other modules. Linux builds common extensions directly into the library. **2.7.18 compatibility with the retail server is experimental.** The Linux build adapts the type object layout for BF2's copies of Python data objects and provides the original `Py_InitModule4` entry point on AMD64. Use matching patched headers for native extensions.
+Python 2.7.18 adds `thread` and other modules. Linux builds common extensions directly into the library. **2.7.18 compatibility with the retail server is experimental.** The Linux build adapts the type object layout for BF2's copies of Python data objects and provides the original `Py_InitModule4` entry point on AMD64. A 2.3 host loading 2.7.18 reports a Python C API version warning (1012 vs 1013). Use matching patched headers for native extensions.
 
 CI starts each packaged runtime in a native application, registers a host module and checks compressed imports, sockets and shutdown. It also verifies the following properties.
 
