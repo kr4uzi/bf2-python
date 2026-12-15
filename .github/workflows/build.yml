@@ -2,7 +2,7 @@ name: BF2 Python for Windows and Linux
 
 on:
   push:
-    branches: [main, bf2-2.7]
+    branches: [main]
   pull_request:
   release:
     types: [published]
