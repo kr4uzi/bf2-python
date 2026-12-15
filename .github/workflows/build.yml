@@ -1,0 +1,124 @@
+name: BF2 Python for Windows and Linux
+
+on:
+  push:
+    branches: [main, bf2-2.7]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Win32 / ${{ matrix.version }} / Release and Debug
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['2.3.4', '2.7.18']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Build both configurations and test the bundled runtimes
+        run: python build.py --version ${{ matrix.version }} --bundle --test
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/bf2-python-${{ matrix.version }}.zip
+          name: parts-win32-${{ matrix.version }}
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  linux:
+    name: Linux / ${{ matrix.arch }} / Release and Debug
+    # Keep the release libraries usable with glibc 2.35.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [ia-32, amd-64]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install x86 toolchain
+        if: matrix.arch == 'ia-32'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y gcc-multilib lib32z1-dev
+      - name: Build Linux and test each configuration
+        run: python3 build.py all --arch ${{ matrix.arch }} --bundle --test
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/linux-${{ matrix.arch }}-*.zip
+          name: parts-${{ matrix.arch }}
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  bundle:
+    name: Combine Windows and Linux / ${{ matrix.version }}
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['2.3.4', '2.7.18']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: parts-*
+          path: parts
+          merge-multiple: true
+      - run: python3 tools/bundle.py ${{ matrix.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/bf2-python-${{ matrix.version }}.zip
+          archive: false
+          if-no-files-found: error
+
+  check:
+    name: Check release downloads
+    needs: bundle
+    runs-on: ubuntu-latest
+    steps:
+      - &download
+        uses: actions/download-artifact@v8
+        with:
+          pattern: bf2-python-*.zip
+          merge-multiple: true
+          skip-decompress: true
+      - run: |
+          unzip -tq bf2-python-2.3.4.zip
+          unzip -tq bf2-python-2.7.18.zip
+
+  publish:
+    name: Attach bundles to the published release
+    if: github.event_name == 'release'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - *download
+      - name: Upload both bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" bf2-python-2.3.4.zip bf2-python-2.7.18.zip --repo "$GITHUB_REPOSITORY"

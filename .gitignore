@@ -1,0 +1,11 @@
+﻿################################################################################
+# This .gitignore file was automatically created by Microsoft(R) Visual Studio.
+################################################################################
+.vs/
+python-*/
+/dice_py*.*
+/pylib-*.zip
+
+/build/
+/out/
+__pycache__/

@@ -1,0 +1,28 @@
+--- a/PC/pyconfig.h
++++ b/PC/pyconfig.h
+@@ -220,5 +220,5 @@
+ #			ifdef _DEBUG
+-#				pragma comment(lib,"python23_d.lib")
++#				pragma comment(lib,"dice_py_d.lib")
+ #			else
+-#				pragma comment(lib,"python23.lib")
++#				pragma comment(lib,"dice_py.lib")
+ #			endif /* _DEBUG */
+--- a/Modules/timemodule.c
++++ b/Modules/timemodule.c
+@@ -48,4 +48,3 @@
+ 
+-#if defined(__BORLANDC__)
+-/* These overrides not needed for Win32 */
++#if defined(__BORLANDC__) || _MSC_VER >= 1900
+ #define timezone _timezone
+--- a/Include/pythonrun.h
++++ b/Include/pythonrun.h
+@@ -135,4 +135,4 @@
+-#ifdef USE_STACKCHECK
+-/* Check that we aren't overflowing our stack */
+-PyAPI_FUNC(int) PyOS_CheckStack(void);
++#if defined(USE_STACKCHECK) && defined(Py_BUILD_CORE)
++/* Keep the stack check internal, as in the BF2 Win32 export table. */
++int PyOS_CheckStack(void);
+ #endif
