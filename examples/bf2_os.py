@@ -12,9 +12,8 @@ if backend and backend not in names and backend not in sys.modules:
         # warnings -> linecache -> os before any application code runs.
         partial = sys.modules.get('os')
         if hasattr(partial, '_names') and not hasattr(partial, 'path'):
-            reload(partial)
-        else:
-            import os
+            del sys.modules['os']  # 2.3 reload() ignores ZIP importers.
+        import os
     finally:
         sys.builtin_module_names = names
         del sys.modules[backend]

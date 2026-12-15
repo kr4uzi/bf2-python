@@ -1,14 +1,39 @@
 # BF2 Python
 
-Drop-in Python runtimes for Battlefield 2 on Win32. The original project started because several build errors in the parent fork prevented me from building `dice_py.dll`.
+Embedded Python 2.3.4 and 2.7.18 for Battlefield 2 on Windows and the Linux dedicated server. The original project started because several build errors in the parent fork prevented me from building `dice_py.dll`.
 
 ## Downloads
 
-Publishing a [release or prerelease](https://github.com/kr4uzi/bf2-python/releases) triggers the Windows builds for that tag. After both versions pass their tests, GitHub Actions attaches two assets, `bf2-python-2.3.4.zip` and `bf2-python-2.7.18.zip`. The same bundles are available as artifacts on successful [workflow runs](https://github.com/kr4uzi/bf2-python/actions/workflows/windows.yml).
+Publishing a [release or prerelease](https://github.com/kr4uzi/bf2-python/releases) builds the tagged code. After the Windows and Linux tests pass, GitHub Actions attaches two ZIPs, `bf2-python-2.3.4.zip` and `bf2-python-2.7.18.zip`. The same bundles are available from successful [workflow runs](https://github.com/kr4uzi/bf2-python/actions/workflows/windows.yml).
 
-Choose one Python version. Each ZIP contains `dice_py.dll` (Release) and `dice_py_d.dll` (Debug) side by side, their import libraries, available symbols, licenses and one shared `pylib-2.3.4.zip`. The 2.7.18 bundle also contains both sets of extensions under `python\`. Debug extensions end in `_d.pyd`.
+Choose **one** Python version and back up the originals. Each ZIP contains all three targets and a shared `pylib-2.3.4.zip`. BF2 uses that filename for both versions. Keep the library and its matching ZIP together.
 
-## Build
+| Target | Release | Debug |
+| --- | --- | --- |
+| Windows x86 | `dice_py.dll` | `dice_py_d.dll` |
+| Linux x86 | `bin/ia-32/libdice_py.so` | `bin/ia-32/libdice_py_d.so` |
+| Linux x86-64 | `bin/amd-64/libdice_py.so` | `bin/amd-64/libdice_py_d.so` |
+
+Use **Release** with the retail server. Debug enables CPython reference tracing and requires a host and extensions compiled for that object layout.
+
+- **Linux** — Copy the appropriate `bin/<arch>/libdice_py.so` and `pylib-2.3.4.zip` to the same relative paths in the server directory. The Linux builds use system zlib and search `pylib-2.3.4.zip:scripts` at startup. Older distributions may need a local build against their glibc.
+- **Windows** — Copy the DLL and standard library to the game directory. For 2.7.18 also merge the matching extensions from `python/` into the game's `python/` directory. Debug extensions end in `_d.pyd`. The bundles include Windows import libraries and available symbols.
+
+## Build on Linux
+
+On x86-64 Ubuntu 24.04, install the native tools and optionally the 32-bit toolchain.
+
+```sh
+sudo apt-get install build-essential binutils git curl python3 zlib1g-dev
+sudo apt-get install gcc-multilib lib32z1-dev  # ia-32 only
+
+python3 build.py --version 2.3.4 --arch amd-64 --test
+python3 build.py --version 2.7.18 --arch ia-32 --config Debug --test
+```
+
+The default architecture follows the Python 3 interpreter's pointer size. Outputs go to `out/<version>/<config>/bin/<arch>/`, with the standard library in `out/<version>/<config>/`. Run `python3 build.py all --arch amd-64 --bundle --test` to build both versions and configurations for AMD64. The native bundles are named `out/linux-<arch>-<version>.zip`. CI combines them with Windows after comparing the standard library files across platforms.
+
+## Build on Windows
 
 To build locally on Windows, install Python 3 (CI uses 3.12), Git and Visual Studio 2022 with the x86 C++ build tools and Windows SDK. Run the commands below in a regular terminal with `python`, `git`, `curl.exe` and `tar.exe` on PATH. `build.py` sets up the x86 compiler environment, downloads the pinned sources and applies the patches. It uses only the Python standard library.
 
@@ -29,15 +54,21 @@ Each directory contains the matching import library and `pylib-2.3.4.zip`. BF2 u
 
 ## Compatibility and tests
 
-The 2.3.4 build reproduces the 30 original built-in module names, including `_socket`. The native threading API is present, but Python's `thread` module is absent from that table. This build uses modern MSVC and links zlib 1.3.2 statically. The original binaries used MSVC 7.1 and separate zlib DLLs.
+The 2.3.4 builds reproduce the original 30 built-in names, including `_socket`. The native threading API is present, but the Python `thread` module is absent. Windows uses modern MSVC and links zlib 1.3.2 statically. The original Windows binaries used MSVC 7.1 and separate zlib DLLs.
 
-The 2.7.18 build includes `thread` and a built-in `_socket`. The matching `.pyd` extensions, including `select`, are in each artifact's `python\` directory. Merge these files into the server's `python\` directory to use them.
+Python 2.7.18 adds `thread` and other modules. Linux builds common extensions directly into the library. **2.7.18 compatibility with the retail server is experimental.** The Linux build adapts the type object layout for BF2's copies of Python data objects and provides the original `Py_InitModule4` entry point on AMD64. Use matching patched headers for native extensions.
 
-The [Windows workflow](https://github.com/kr4uzi/bf2-python/actions/workflows/windows.yml) starts each DLL in a small embedding application, registers a host module and imports from the packaged standard library. For 2.3.4 it also checks all export names and ordinals against fingerprints of the original DLLs (807 Release, 821 Debug). Running the actual game remains a separate test.
+CI starts each packaged runtime in a native application, registers a host module and checks compressed imports, sockets and shutdown. It also verifies the following properties.
+
+- Windows 2.3.4 export names and ordinals match the original DLLs (807 Release, 821 Debug).
+- Both Linux release versions provide the 47 Python symbols referenced by the BF2 1.5.3153.0 server, including the expected sizes for nine data symbols. The 2.3.4 Release libraries also match all 873 original `Py*` and `_Py*` export names.
+- On each Linux architecture, one executable compiled against 2.3.4 calls into both release libraries and exercises Python-to-C callbacks and exceptions.
+
+To check the reference data against an original Linux 1.5.3153.0 installation, run `python3 tests/linux_reference.py /path/to/bf2`. It checks the hashes of both servers and libraries and reads their ELF tables without starting them. CI needs no game files. A full server startup and map load remain separate integration tests.
 
 ## Optional socket import on BF2 Python 2.3.4
 
-Both the original BF2 library and this build ship the same unmodified `socket.py`. The built-in `_socket` is available directly. The higher-level `socket` module imports `os`, which expects a native module such as `nt`. BF2 omits it.
+Both the original BF2 library and this build ship the same unmodified `socket.py`. The built-in `_socket` is available directly. The higher-level `socket` module imports `os`, which expects `nt` on Windows or `posix` on Linux. BF2 omits both.
 
 If your script needs the wrapper, put [bf2_os.py](examples/bf2_os.py) on the script search path and run this once at startup, before the first attempt to import `os` or `socket`.
 
@@ -46,7 +77,7 @@ import bf2_os
 import os, socket
 ```
 
-The example temporarily adds an empty `nt` module and lists it in `sys.builtin_module_names` so the original `os.py` can load. It then restores both settings. The limited `os` module stays cached for the whole interpreter. Pure path operations such as `os.path.join` work, but native functions such as `os.getcwd` and `os.listdir` are unavailable. The example is separate from the release bundles. CI checks the original `socket.py` hash and tests the example in a native host.
+The example temporarily adds an empty `nt` or `posix` module and lists it in `sys.builtin_module_names` so the original `os.py` can load. On Linux, startup can leave `os` partially initialized after a failed import through `warnings`. The example retries that import and then restores the built-in list and removes the temporary module. The limited `os` module stays cached for the whole interpreter. Pure path operations such as `os.path.join` work, but native functions such as `os.getcwd` and `os.listdir` are unavailable. The example is separate from the release bundles. CI checks the original `socket.py` hash and tests the example in a native host.
 
 ## Original debugpy experiment with Python 2.7.18
 

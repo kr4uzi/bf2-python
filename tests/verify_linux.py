@@ -80,5 +80,23 @@ def verify(arch, version, config, package):
         subprocess.run([exe], cwd=work, env=env, check=True, timeout=30)
 
 
+def verify_host(arch):
+    """Compile once with 2.3 headers and exercise the same host with both libraries."""
+    tree = ROOT / "build" / arch / "2.3.4" / "Release"
+    original = ROOT / "out/2.3.4/Release/bin" / arch
+    with tempfile.TemporaryDirectory() as tmp:
+        host = Path(tmp) / "host"
+        subprocess.run(["gcc", "-m32" if arch == "ia-32" else "-m64", "-fno-pie", "-no-pie",
+                        "-I", tree, "-I", tree / "Include", TESTS / "linux_host.c",
+                        "-L", original, "-ldice_py", "-o", host], check=True)
+        for version in ("2.3.4", "2.7.18"):
+            work = ROOT / "out" / version / "Release"
+            env = dict(os.environ, LD_LIBRARY_PATH=str(work / "bin" / arch))
+            subprocess.run([host, version], cwd=work, env=env, check=True, timeout=30)
+
+
 if __name__ == "__main__":
-    verify(*sys.argv[1:4], Path(sys.argv[4]))
+    if len(sys.argv) == 2:
+        verify_host(sys.argv[1])
+    else:
+        verify(*sys.argv[1:4], Path(sys.argv[4]))

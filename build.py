@@ -320,6 +320,8 @@ def main():
                 for path in files:
                     if path.suffix in (".dll", ".lib", ".zip"):
                         shutil.copy2(path, ROOT)
+    if args.arch and args.all and args.test:
+        run(sys.executable, ROOT / "tests/verify_linux.py", args.arch)
 
 
 if __name__ == "__main__":

@@ -60,19 +60,6 @@ jobs:
       - name: Build Linux and test each configuration
         run: python3 build.py all --arch ${{ matrix.arch }} --bundle --test
 
-      - name: Run a single Python 2.3 host against both release libraries
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          flag=-m64
-          if [ "$ARCH" = ia-32 ]; then flag=-m32; fi
-          headers="build/$ARCH/2.3.4/Release"
-          gcc "$flag" -fno-pie -no-pie -I"$headers" -I"$headers/Include" tests/linux_host.c \
-            -L"out/2.3.4/Release/bin/$ARCH" -ldice_py -o "$RUNNER_TEMP/host"
-          for version in 2.3.4 2.7.18; do
-            (cd "out/$version/Release" && LD_LIBRARY_PATH="$PWD/bin/$ARCH" "$RUNNER_TEMP/host" "$version")
-          done
-
       - uses: actions/upload-artifact@v7
         with:
           path: out/linux-${{ matrix.arch }}-*.zip
