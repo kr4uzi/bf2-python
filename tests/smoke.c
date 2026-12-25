@@ -31,13 +31,21 @@ int main(void)
 #endif
         "assert not hasattr(os, 'getcwd')\n"
 #else
-        "import thread, threading, json, select, unicodedata\n"
+        "import os, thread, threading, json, select, unicodedata\n"
+#ifdef _WIN32
+        "assert os.name == 'nt', os.name\n"
+#else
+        "assert os.name == 'posix', os.name\n"
+#endif
+        "print 'sys.platform=%s os.name=%s' % (sys.platform, os.name)\n"
 #endif
         "import socket\n"
         "assert socket.__file__.startswith('pylib-2.3.4.zip')\n"
         "sock = socket.socket()\n"
         "sock.close()\n"
-#ifdef __linux__
+#ifdef _WIN32
+        "assert sys.platform == 'win32', sys.platform\n"
+#elif defined(__linux__)
 #if PY_MINOR_VERSION == 3
         "assert sys.platform == 'unknown', sys.platform\n"
 #else

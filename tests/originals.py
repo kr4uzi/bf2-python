@@ -1,7 +1,10 @@
-"""Read just the Python runtime and server import table from pinned BF2 1.5 installers."""
+"""Read selected files from pinned BF2 1.5 installers without executing them."""
 from contextlib import contextmanager
 import hashlib
+import os
 from pathlib import Path
+import shutil
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -35,22 +38,69 @@ def check_hash(path, expected):
         raise SystemExit(f"Unexpected SHA-256 for {path.name}: {digest.hexdigest()}")
 
 
-def extract_windows(installer, root):
+def windows_server_files(src):
+    """Look up the native dependencies and one stock map in this InstallShield build."""
+    src.seek(767382)  # Embedded data1.hdr
+    header = src.read(54780)
+    table = 0x2bfb
+
+    def string_at(index):
+        offset, = struct.unpack_from("<I", header, index)
+        return header[table + offset:].split(b"\0", 1)[0].decode("ascii")
+
+    # File IDs are relative to InstallShield component roots. Exclude the
+    # launcher, PunkBuster, remote console, expansion and other maps.
+    groups = {
+        "": (30, 210, 213, 218, 221, 223),
+        "mods/bf2/levels": (87, 88, 115),  # Strike at Karkand
+        "mods/bf2/ai": range(128, 137),
+        "mods/bf2/python": range(137, 142),
+        "mods/bf2/settings": (145, 149),
+        "python": range(198, 210),
+        "mods/bf2": range(326, 340),
+    }
+    for prefix, indices in groups.items():
+        for index in indices:
+            record = 11825 + 87 * index
+            size, offset = struct.unpack_from("<QQ", header, record + 8)
+            directory, = struct.unpack_from("<H", header, record + 60)
+            folder = string_at(table + 4 * directory).replace("\\", "/")
+            path = Path(prefix) / folder / string_at(record + 56)
+            yield path, 822206 + offset, size  # data2.cab
+
+
+def inflate_file(src, path, offset, size):
+    src.seek(offset)
+    end = offset + size
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as dst:
+        # InstallShield stores each raw DEFLATE block after a 16-bit length.
+        while src.tell() < end:
+            length = int.from_bytes(src.read(2), "little")
+            if not length or src.tell() + length > end:
+                raise SystemExit("Invalid InstallShield block for " + path.name)
+            dst.write(zlib.decompress(src.read(length), -15))
+
+
+def extract_windows(installer, root, server=False):
     with installer.open("rb") as src:
         for name, (offset, size, digest) in WIN_FILES.items():
-            src.seek(offset)
-            end = offset + size
-            with (root / name).open("wb") as dst:
-                # InstallShield stores each raw DEFLATE block after a 16-bit length.
-                while src.tell() < end:
-                    length = int.from_bytes(src.read(2), "little")
-                    if not length or src.tell() + length > end:
-                        raise SystemExit("Invalid InstallShield block for " + name)
-                    dst.write(zlib.decompress(src.read(length), -15))
+            inflate_file(src, root / name, offset, size)
             check_hash(root / name, digest)
+        if server:
+            for path, offset, size in windows_server_files(src):
+                inflate_file(src, root / path, offset, size)
 
 
-def extract_linux(installer, root, arch):
+def linux_server_file(name, arch):
+    if name == f"./bin/{arch}/libaidll.so" or name.startswith("./python/bf2/"):
+        return True
+    if name.startswith("./mods/bf2/levels/"):
+        return name.startswith("./mods/bf2/levels/strike_at_karkand/")
+    return name.startswith("./mods/bf2/")
+
+
+def extract_linux(installer, root, arch, server=False):
     from linux_reference import PINS
 
     directory = root / "bin" / arch
@@ -63,33 +113,46 @@ def extract_linux(installer, root, arch):
         script.read(8893)  # Skip the Makeself shell header without running it.
         with tarfile.open(fileobj=script, mode="r|gz") as files:
             for member in files:
-                if member.name in wanted and member.isfile():
+                if not member.isfile():
+                    continue
+                if member.name in wanted:
                     path, digest = wanted.pop(member.name)
                     path.write_bytes(files.extractfile(member).read())
                     check_hash(path, digest)
-                    if not wanted:
+                    if not wanted and not server:
                         return
-    raise SystemExit(f"Missing server files: {sorted(wanted)}")
+                elif server and linux_server_file(member.name, arch):
+                    dest = root / member.name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with dest.open("wb") as dst:
+                        shutil.copyfileobj(files.extractfile(member), dst)
+    if wanted:
+        raise SystemExit(f"Missing server files: {sorted(wanted)}")
+    (directory / "bf2").chmod(0o700)
 
 
 @contextmanager
-def original_runtime(source, arch=None):
+def original_runtime(source, arch=None, *, server=False):
     """Keep the installation and all extracted files outside the build and artifacts."""
     name, size, digest = LINUX if arch else WINDOWS
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
+        root = Path(tmp) / "bf2"
+        root.mkdir()
         if source == "download":
-            installer = root / name
-            subprocess.run(["curl", "-fsS", "--retry", "3", "--max-filesize", str(size),
-                            "-o", installer, MIRROR + name], check=True)
+            # The build and server tests share the download only within this runner job.
+            folder = Path(os.environ["RUNNER_TEMP"]) if os.getenv("GITHUB_ACTIONS") else Path(tmp)
+            installer = folder / name
+            if not installer.exists():
+                subprocess.run(["curl", "-fsS", "--retry", "3", "--max-filesize", str(size),
+                                "-o", installer, MIRROR + name], check=True)
         else:
             installer = Path(source)
         if installer.stat().st_size != size:
             raise SystemExit("Unexpected installer size for " + name)
         check_hash(installer, digest)
         if arch:
-            extract_linux(installer, root, arch)
+            extract_linux(installer, root, arch, server)
         else:
-            extract_windows(installer, root)
+            extract_windows(installer, root, server)
         print("Verified BF2 1.5 installer and original files for", arch or "Win32", flush=True)
         yield root
