@@ -30,6 +30,8 @@ jobs:
           python-version: '3.12'
 
       - name: Build both configurations and test the bundled runtimes
+        env:
+          BF2_SERVER_INSTALLER: download
         run: python build.py --version ${{ matrix.version }} --bundle --test
 
       - uses: actions/upload-artifact@v7
@@ -56,9 +58,12 @@ jobs:
       - name: Install x86 toolchain
         if: matrix.arch == 'ia-32'
         run: |
+          sudo dpkg --add-architecture i386
           sudo apt-get update -qq
-          sudo apt-get install -y gcc-multilib lib32z1-dev
+          sudo apt-get install -y gcc-multilib lib32z1-dev libstdc++5:i386
       - name: Build Linux and test each configuration
+        env:
+          BF2_SERVER_INSTALLER: download
         run: python3 build.py all --arch ${{ matrix.arch }} --bundle --test
 
       - uses: actions/upload-artifact@v7

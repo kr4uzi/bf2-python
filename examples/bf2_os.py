@@ -3,7 +3,8 @@ import imp
 import sys
 
 names = sys.builtin_module_names
-backend = {'win32': 'nt', 'linux2': 'posix'}.get(sys.platform)
+# Both DICE Linux 1.5 server runtimes report 'unknown'.
+backend = {'win32': 'nt', 'linux2': 'posix', 'unknown': 'posix'}.get(sys.platform)
 if backend and backend not in names and backend not in sys.modules:
     sys.modules[backend] = imp.new_module(backend)
     try:

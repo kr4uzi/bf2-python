@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-IMPORTS = Path(__file__).with_name('linux-imports.txt')
+IMPORTS = Path(__file__).with_name('bf2-imports.txt')
 # SHA-256 of sorted, newline-separated Py* and _Py* names on both Linux ABIs.
 EXPORTS_234 = 'e32b14c90cf56ef2603bf9df5f1a08989b6242f036355a546beea98d3b659746'
 
@@ -64,7 +64,7 @@ def inspect(directory):
     if not any("[libdice_py.so]" in line for line in output("readelf", "-dW", host)):
         raise SystemExit("Missing libdice_py.so dependency")
     print(directory, "reference")
-    exports = symbols(library)
+    exports = {k: v for k, v in symbols(library).items() if v[2] != "UND"}
     required = sorted(symbols(host).keys() & exports.keys())
     if required != IMPORTS.read_text().split():
         raise SystemExit("Server imports differ from the checked-in list")
@@ -72,6 +72,7 @@ def inspect(directory):
     print("Built-ins:", " ".join(builtin_names(library)))
     print("Host data sizes:", {k: size for k, (kind, size, _) in symbols(host).items()
                                if k in required and kind == "OBJECT"})
+    return exports
 
 
 def check_exports(exports):
