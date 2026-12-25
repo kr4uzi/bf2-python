@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
   release:
-    types: [published]
+    types: [published, released]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +14,8 @@ permissions:
 jobs:
   windows:
     name: Win32 / ${{ matrix.version }} / Release and Debug
+    # New stable releases emit both events. Use 'published' only for prereleases.
+    if: &should_build github.event.action != 'published' || github.event.release.prerelease
     runs-on: windows-2022
     timeout-minutes: 20
     strategy:
@@ -47,6 +49,7 @@ jobs:
 
   linux:
     name: Linux / ${{ matrix.arch }} / Release and Debug
+    if: *should_build
     # Keep the release libraries usable with glibc 2.35.
     runs-on: ubuntu-22.04
     timeout-minutes: 15
@@ -126,6 +129,7 @@ jobs:
     name: Attach bundles to the published release
     if: github.event_name == 'release'
     needs: check
+    concurrency: release-${{ github.event.release.id }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -135,4 +139,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" bf2-python-2.3.4.zip bf2-python-2.7.18.zip --repo "$GITHUB_REPOSITORY"
+        run: >-
+          gh release upload --repo "$GITHUB_REPOSITORY"
+          ${{ github.event.action == 'released' && '--clobber' || '' }}
+          -- "$TAG" bf2-python-2.3.4.zip bf2-python-2.7.18.zip
