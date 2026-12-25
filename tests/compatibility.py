@@ -38,14 +38,16 @@ def check_linux(directory, library):
     print(f"Matched all {len(built)} ELF symbol types and exported data sizes")
 
 
-def check_sources(original, rebuilt):
+def source_lines(data):
     # DICE shipped a CVS checkout. Git stores unexpanded keywords and LF endings.
+    return re.sub(rb"\$(Id|Revision|Date|Author|Source|Header): [^$\r\n]* \$", rb"$\1$", data).splitlines()
+
+
+def check_sources(original, rebuilt):
     with zipfile.ZipFile(original) as retail, zipfile.ZipFile(rebuilt) as package:
         sources = [name for name in retail.namelist() if name.endswith(".py")]
         for name in sources:
-            source = re.sub(rb"\$(Id|Revision|Date|Author|Source|Header): [^$\r\n]* \$",
-                            rb"$\1$", retail.read(name))
-            if source.splitlines() != package.read(name).splitlines():
+            if source_lines(retail.read(name)) != source_lines(package.read(name)):
                 raise SystemExit("Standard library differs from BF2: " + name)
     print(f"Matched all {len(sources)} original Python sources")
 
