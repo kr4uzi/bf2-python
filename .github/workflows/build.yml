@@ -30,7 +30,12 @@ jobs:
           python-version: '3.12'
 
       - name: Build both configurations and test the bundled runtimes
+        env:
+          BF2_SERVER_INSTALLER: download
         run: python build.py --version ${{ matrix.version }} --bundle --test
+
+      - name: Start the Windows dedicated server and load Strike at Karkand
+        run: python tests/server.py --version ${{ matrix.version }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -53,13 +58,22 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install x86 toolchain
-        if: matrix.arch == 'ia-32'
+      - name: Install the toolchain and dedicated server dependencies
         run: |
+          packages=(libncurses5)
+          if [[ "${{ matrix.arch }}" == ia-32 ]]; then
+            sudo dpkg --add-architecture i386
+            packages=(gcc-multilib lib32z1-dev libstdc++5:i386 libncurses5:i386)
+          fi
           sudo apt-get update -qq
-          sudo apt-get install -y gcc-multilib lib32z1-dev
+          sudo apt-get install -y "${packages[@]}"
       - name: Build Linux and test each configuration
+        env:
+          BF2_SERVER_INSTALLER: download
         run: python3 build.py all --arch ${{ matrix.arch }} --bundle --test
+
+      - name: Start the Linux dedicated server and load Strike at Karkand
+        run: python3 tests/server.py --arch ${{ matrix.arch }}
 
       - uses: actions/upload-artifact@v7
         with:

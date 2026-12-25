@@ -8,6 +8,7 @@ import sys
 import tempfile
 import zipfile
 
+from compatibility import verify_original
 from linux_reference import IMPORTS, check_exports, output, symbols
 from verify import SOCKET_234
 
@@ -78,6 +79,8 @@ def verify(arch, version, config, package):
         env = dict(os.environ, PYTHONHOME="/no/system/python", PYTHONPATH="/no/system/modules")
         env.pop("LD_LIBRARY_PATH", None)
         subprocess.run([exe], cwd=work, env=env, check=True, timeout=30)
+        if version == "2.3.4" and not debug:
+            verify_original(work, exe, arch, env)
 
 
 def verify_host(arch):

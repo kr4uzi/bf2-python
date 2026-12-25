@@ -65,11 +65,58 @@ Python 2.7.18 adds `thread` and other modules. Linux builds common extensions di
 
 CI starts each packaged runtime in a native application, registers a host module and checks compressed imports, sockets and shutdown. It also verifies the following properties.
 
-- Windows 2.3.4 export names and ordinals match the original DLLs (807 Release, 821 Debug).
+- Both Windows Release versions provide all 47 Python symbols imported by the retail server. Windows 2.3.4 export names and ordinals match the original DLLs (807 Release, 821 Debug).
 - Both Linux release versions provide the 47 Python symbols referenced by the BF2 1.5.3153.0 server, including the expected sizes for nine data symbols. The 2.3.4 Release libraries also match all 873 original `Py*` and `_Py*` export names.
 - On each Linux architecture, one executable compiled against 2.3.4 calls into both release libraries and exercises Python-to-C callbacks and exceptions.
 
-To check the reference data against an original Linux 1.5.3153.0 installation, run `python3 tests/linux_reference.py /path/to/bf2`. It checks the hashes of both servers and libraries and reads their ELF tables without starting them. CI needs no game files. A full server startup and map load remain separate integration tests.
+### Verify against the original BF2 1.5 servers
+
+CI also tests **2.3.4 Release** against the [Windows unranked server](https://ftp.bf-games.net/server-files/bf2/Battlefield-2-Server-Unranked-v1.50.exe) and [Linux dedicated server](https://ftp.bf-games.net/server-files/bf2/bf2-linuxded-1.5.3153.0-installer.tgz). Each job checks the installer's size and SHA-256 before unpacking selected files into a temporary directory. It checks the server executable, Python runtime and standard library against their own SHA-256 pins. The installers never run. The CI jobs reuse the verified installer in the runner's temporary directory and keep all original files out of the build outputs, caches and release bundles.
+
+- The three server executables must import the same [47 Python symbols](tests/bf2-imports.txt). CI compares the actual DLL names and ordinals on Windows and all exported Python names, symbol types and data sizes on Linux.
+- The rebuilt ZIP must contain all 992 original Python sources. The comparison allows line ending changes and expanded CVS keywords. The existing byte check for `socket.py` still applies.
+- One compiled host runs with the packaged runtime and ZIP, the original pair, and the rebuilt runtime with the original ZIP. It checks Python-to-C callbacks, object types, errors, built-ins, compressed imports, sockets and shutdown. Both original Linux libraries report `sys.platform == 'unknown'`. The 2.3.4 builds reproduce that value. Linux 2.7.18 still reports `linux2`.
+
+To repeat the comparison, set `BF2_SERVER_INSTALLER` to `download` or the path to the same installer. Leave it unset for the regular `--test` checks without a server download.
+
+```powershell
+$env:BF2_SERVER_INSTALLER = 'download'
+python build.py 2.3.4 --bundle --test
+```
+
+```sh
+BF2_SERVER_INSTALLER=download python3 build.py 2.3.4 --arch amd-64 --bundle --test
+
+# The original IA-32 library also needs libstdc++.so.5 on Ubuntu 22.04.
+sudo dpkg --add-architecture i386
+sudo apt-get update
+sudo apt-get install libstdc++5:i386
+BF2_SERVER_INSTALLER=download python3 build.py 2.3.4 --arch ia-32 --bundle --test
+```
+
+For static inspection of a local Linux installation, run `python3 tests/linux_reference.py /path/to/bf2`.
+
+### Dedicated server integration tests
+
+CI starts the real BF2 1.5 dedicated server on Windows x86, Linux IA-32 and Linux AMD64 with three runtimes per platform. The first uses DICE's 2.3.4 library and ZIP. The other two use the Release library, ZIP and applicable Windows extensions from the 2.3.4 and 2.7.18 build bundles.
+
+Each run uses a fresh temporary directory, LAN settings and loopback addresses. Internet listing, PunkBuster and voice are disabled. A [test admin script](tests/server_probe.py) waits for the playing state and five server updates. It reads the active map, game mode, control points and tickets from the stock BF2 game logic. The 16-player Strike at Karkand Conquest map must have four control points and 100/110 tickets. The test checks the Python version and platform, requests `quit` and requires a clean exit within 90 seconds. It does not require a client or exercise the default remote admin script.
+
+To run after building the bundles with `--bundle`, use the matching command below. Set `BF2_SERVER_INSTALLER` to a local pinned installer to skip the download.
+
+```powershell
+python tests/server.py --version 2.3.4
+python tests/server.py --version 2.7.18
+```
+
+```sh
+# Ubuntu 22.04, in addition to the build and runtime dependencies above
+sudo apt-get install libncurses5 libncurses5:i386
+python3 tests/server.py --arch amd-64
+python3 tests/server.py --arch ia-32
+```
+
+The 2.3.4 test includes the original server baseline. Both Debug and Release embedding tests check Python 2.7.18's platform values on Windows (`sys.platform == 'win32'`, `os.name == 'nt'`) and Linux (`sys.platform == 'linux2'`, `os.name == 'posix'`).
 
 ## Optional socket import on BF2 Python 2.3.4
 

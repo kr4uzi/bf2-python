@@ -1,12 +1,14 @@
 """Check the public ABI, then start the built interpreter in a native host."""
 import hashlib
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
+
+from compatibility import verify_original, windows_exports
+from linux_reference import IMPORTS
 
 # SHA256 of "ordinal name\n" records in ordinal order from the original
 # 32-bit BF2 DLLs. Addresses and compiler metadata are deliberately ignored.
@@ -21,13 +23,15 @@ SOCKET_234 = "1b8366c4ea3dfc23db5ae57d0e63ff0ddd6db6d8c94d26472814118770a69a5d"
 def verify(source, out, version, config, bundled=False):
     debug = config == "Debug"
     name = "dice_py_d" if debug else "dice_py"
-    dump = subprocess.check_output(["dumpbin", "/nologo", "/exports", out / (name + ".dll")])
-    rows = re.findall(rb"^\s*(\d+)\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]{8}\s+(\S+)", dump, re.M)
-    exports = sorted((int(i), symbol.decode("ascii")) for i, symbol in rows)
+    exports = windows_exports(out / (name + ".dll"))
     symbols = {symbol for _, symbol in exports}
     init = "Py_InitModule4TraceRefs" if debug else "Py_InitModule4"
     if init not in symbols or ("_Py_RefTotal" in symbols) != debug:
         raise SystemExit("Unexpected Python ABI for " + name)
+    if not debug:
+        missing = set(IMPORTS.read_text().split()) - symbols
+        if missing:
+            raise SystemExit(f"Missing Win32 BF2 imports: {sorted(missing)}")
     print("Found", len(exports), "exports including", init)
     if version == "2.3.4":
         table = "".join("%d %s\n" % row for row in exports)
@@ -58,6 +62,8 @@ def verify(source, out, version, config, bundled=False):
                         Path(__file__).with_name("smoke.c").resolve(), "/Fe:" + str(exe),
                         "/link", "/LIBPATH:" + str(out)], cwd=tmp, check=True)
         subprocess.run([exe], cwd=tmp, check=True, timeout=30)
+        if version == "2.3.4" and not debug:
+            verify_original(Path(tmp), exe)
 
 
 def verify_bundle(source, version, config, filename):

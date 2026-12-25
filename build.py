@@ -171,7 +171,9 @@ def build_linux(source, version, config, arch):
     debug = config == "Debug"
     options = ["--with-pydebug"] if debug else []
     cc = "gcc " + flag + " -std=gnu89"
-    run("env", "CC=" + cc, "MACHDEP=linux2", "sh", "configure", "--quiet",
+    # Both retail Linux 2.3.4 libraries report CPython's default Py_GetPlatform().
+    platform = "unknown" if version == "2.3.4" else "linux2"
+    run("env", "CC=" + cc, "MACHDEP=" + platform, "sh", "configure", "--quiet",
         "--enable-unicode=ucs2", "--with-threads", *options, cwd=tree)
     flags = "-fPIC -fno-strict-aliasing -fwrapv -fcommon "
     flags += "-O0 -g" if debug else "-O2 -DNDEBUG"
