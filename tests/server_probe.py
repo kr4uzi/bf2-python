@@ -22,6 +22,12 @@ def on_status(status):
 
 def init():
     report('Python %s %s' % (sys.version.split()[0], sys.platform))
+    # Module initialization runs without a Python frame. CPython records
+    # its warnings on sys even when the server owns a separate console.
+    report('Interpreter C API %d' % sys.api_version)
+    for key in getattr(sys, '__warningregistry__', {}):
+        if isinstance(key, tuple) and key[0].startswith('Python C API version mismatch'):
+            report(key[0])
     host.registerGameStatusHandler(on_status)
 
 
